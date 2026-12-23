@@ -18,7 +18,7 @@ The current model is $784 \to 128 \to 64 \to 10$:
 - Hidden layers use ReLU: $f(x) = \max(0, x)$
 - Output layer uses softmax: $p_i = \frac{e^{z_i}}{\sum_j e^{z_j}}$
 - Loss is cross-entropy: $L = -\sum_i y_i \log p_i$
-- Weights are initialized with He initialization: $W \sim \mathcal{N}\left(0, \frac{2}{\text{fan\_in}}\right)$
+- Weights are initialized with He initialization: $W \sim \mathcal{N}(0, 2 / n)$, where $n$ is the number of inputs to the neuron
 - Optimizer is SGD with learning rate $0.005$, trained for 5 epochs
 
 ## Dataset
