@@ -28,6 +28,8 @@ struct MLP_layer {
     size_t count;
     float *value;
     float *activated;
+    // gradient of loss w.r.t. value (pre-activation)
+    float *value_grad;
 
     // prev->count * count
     float *weight;

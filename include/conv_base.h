@@ -29,6 +29,8 @@ conv_base *conv_base_create(size_t channel_count, size_t channel_height, size_t 
 
 void conv_base_input(conv_base *base, size_t channel, const float *input);
 
+void conv_base_forward_propagate(conv_base *base);
+
 void conv_base_free(conv_base *base);
 
 #endif
