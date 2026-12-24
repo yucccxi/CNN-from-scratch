@@ -4,6 +4,7 @@ build:
 			./src/imath.c     \
 			./src/activate.c  \
 			./src/tools/mnist.c     \
+			./src/tools/log.c       \
 			./src/main.c      \
 			./src/comps/component.c \
 			./src/comps/MLP.c   	  \

@@ -1,6 +1,27 @@
+#include <stdio.h>
 #include <stdlib.h>
 
 #include "model.h"
+#include "tools/log.h"
+
+static void shape_to_string(const component_shape *shape, char *buf, size_t cap) {
+    if (cap == 0) return;
+    size_t pos = 0;
+    int n = snprintf(buf, cap, "[");
+    if (n < 0) { buf[0] = '\0'; return; }
+    pos = ((size_t)n < cap) ? (size_t)n : cap - 1;
+
+    for (size_t i = 0; i < shape->rank && pos + 1 < cap; i++) {
+        n = snprintf(buf + pos, cap - pos, "%s%zu", i ? "x" : "", shape->dims[i]);
+        if (n < 0) break;
+        pos += (size_t)n;
+        if (pos >= cap) {
+            pos = cap - 1;
+            break;
+        }
+    }
+    snprintf(buf + pos, cap - pos, "]");
+}
 
 static int shape_compatible(const component_shape *prev_out, const component_shape *next_in) {
     if (prev_out->count != next_in->count)
@@ -29,22 +50,41 @@ model *model_create(optimizer *opt, loss_fn loss_func, loss_grad_fn loss_grad_fu
 }
 
 int model_add_component(model *m, component *c) {
-    if (m == NULL || c == NULL)
+    if (m == NULL || c == NULL || c->ops == NULL) {
+        LOG_ERROR("model_add_component: null argument");
         return -1;
-    if (m->tail != NULL && !shape_compatible(&m->tail->output_shape, &c->input_shape))
+    }
+
+    const char *name = (c->ops->name != NULL) ? c->ops->name : "unknown";
+
+    if (m->tail != NULL && !shape_compatible(&m->tail->output_shape, &c->input_shape)) {
+        char prev_buf[64];
+        char in_buf[64];
+        shape_to_string(&m->tail->output_shape, prev_buf, sizeof(prev_buf));
+        shape_to_string(&c->input_shape, in_buf, sizeof(in_buf));
+        LOG_ERROR("component '%s': input shape %s does not match previous output shape %s",
+                  name, in_buf, prev_buf);
         return -1;
+    }
 
     size_t param_group_count = component_param_group_count(c);
     if (param_group_count > 0) {
         c->opt_states = calloc(param_group_count, sizeof(void *));
-        if (c->opt_states == NULL)
+        if (c->opt_states == NULL) {
+            LOG_ERROR("component '%s': failed to allocate optimizer states", name);
             return -1;
+        }
     }
     c->opt_state_count = param_group_count;
 
     float *output_grad = calloc(c->output_shape.count, sizeof(float));
-    if (output_grad == NULL)
+    if (output_grad == NULL) {
+        LOG_ERROR("component '%s': failed to allocate output gradient buffer", name);
+        free(c->opt_states);
+        c->opt_states = NULL;
+        c->opt_state_count = 0;
         return -1;
+    }
 
     free(m->output_grad);
     m->output_grad = output_grad;
@@ -57,6 +97,13 @@ int model_add_component(model *m, component *c) {
         m->head = c;
     }
     m->tail = c;
+
+    char in_buf[64];
+    char out_buf[64];
+    shape_to_string(&c->input_shape, in_buf, sizeof(in_buf));
+    shape_to_string(&c->output_shape, out_buf, sizeof(out_buf));
+    LOG_INFO("added component '%s': %s -> %s (%zu parameter groups)",
+             name, in_buf, out_buf, param_group_count);
     return 0;
 }
 
