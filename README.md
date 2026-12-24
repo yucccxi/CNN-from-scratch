@@ -30,6 +30,8 @@ The network in `main.c` is built by adding components to `model` in order:
 - MaxPool $2\times2$, stride 2: $7 \times 7 \times 64$
 - Flatten to 3136 inputs, then MLP $3136 \to 192 \to 32 \to 10$
 
+![Architecture](assets/architecture.png)
+
 With this setup the test accuracy can easily exceed 98.5%.
 
 Some details:
