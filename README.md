@@ -9,12 +9,13 @@ Right now it has convolution layers, pooling layers, an MLP, a component abstrac
 - Reading the MNIST data files (in `tools/mnist`)
 - Math helpers and loss functions: cross-entropy, binary cross-entropy, MSE, MAE
 - Activation functions: identity, ReLU, sigmoid, softmax, with their gradients
+- A lightweight logging system (in `tools/log`) with levels, timestamps and configurable output stream
 - Components (in `comps/`), each with its own operation table:
   - `conv`: convolution layer with bias, activation, forward and backward propagation
   - `pool`: max pooling and average pooling with forward and backward propagation
-  - `MLP`: fully-connected layers with forward and backward propagation
+  - `mlp`: fully-connected layers with forward and backward propagation
 - A generic `component` interface with dynamic shapes, forward/backward propagation and parameter groups
-- `model` as a linked list of components: handles input, loss, backpropagation, parameter updates and cleanup
+- `model` as a linked list of components: validates shape compatibility, handles input, loss, backpropagation, parameter updates and cleanup
 - Pluggable optimizers through a polymorphic interface, currently Momentum
 - Live training progress: average loss, training speed and remaining time per epoch
 
@@ -37,7 +38,7 @@ Some details:
 - Output layer uses softmax: $p_i = \frac{e^{z_i}}{\sum_j e^{z_j}}$
 - Cross-entropy loss: $L = -\sum_i y_i \log p_i$
 - Weights are initialized with He initialization: $W \sim \mathcal{N}(0, 2 / n)$, where $n$ is the number of inputs to the neuron
-- Optimizer is Momentum with learning rate $0.0005$ and momentum $0.9$, trained for 3 epochs
+- Optimizer is Momentum with learning rate $0.0005$ and momentum $0.9$, trained for 6 epochs
 
 ## Dataset
 
@@ -55,4 +56,4 @@ make build
 make run
 ```
 
-`make build` compiles the code, and `make run` starts training. During training it shows the epoch progress, average loss, speed in samples per second and the estimated time left in the current epoch. At the end it prints the test accuracy. You can use `make clean` to delete the build output.
+`make build` compiles the code, and `make run` starts training. At startup it logs each component that gets added to the model along with its input/output shapes, and reports shape mismatches as errors. During training it shows the epoch progress, average loss, speed in samples per second and the estimated time left in the current epoch. At the end it prints the test accuracy. You can use `make clean` to delete the build output.
