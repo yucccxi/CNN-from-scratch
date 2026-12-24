@@ -7,11 +7,8 @@
 MLP *MLP_create(size_t input_size, size_t layer_count, 
                     const MLP_layer_param **layer_param, 
                     MLP_loss_fn loss_fn, 
-                    MLP_loss_grad_fn loss_grad_fn,
-                    float learning_rate) {
+                    MLP_loss_grad_fn loss_grad_fn) {
     MLP *mlp = calloc(1, sizeof(MLP));
-
-    mlp->learning_rate = learning_rate;
 
     mlp->layer_count = layer_count;
 
@@ -22,6 +19,8 @@ MLP *MLP_create(size_t input_size, size_t layer_count,
     head->value = calloc(input_size, sizeof(float));
     head->activated = calloc(input_size, sizeof(float));
     head->value_grad = calloc(input_size, sizeof(float));
+    head->activate = identity_activate;
+    head->activate_grad = identity_grad;
 
     for (size_t i = 0; i < layer_count; i++) {
         MLP_layer *cur = calloc(1, sizeof(MLP_layer));
@@ -39,8 +38,8 @@ MLP *MLP_create(size_t input_size, size_t layer_count,
         cur->activated   = calloc(layer_param[i]->count,               sizeof(float));
         cur->value_grad  = calloc(layer_param[i]->count,               sizeof(float));
         
-        cur->activate_fn = layer_param[i]->activate_fn;
-        cur->activate_grad_fn = layer_param[i]->activate_grad_fn;
+        cur->activate = layer_param[i]->activate;
+        cur->activate_grad = layer_param[i]->activate_grad;
 
         for (size_t j = 0; j < layer_param[i]->count * tail->count; j++) {
             cur->weight[j] = he_init(tail->count);
@@ -61,12 +60,12 @@ MLP *MLP_create(size_t input_size, size_t layer_count,
 void MLP_input(MLP *mlp, const float *input) {
     for (size_t i = 0; i < mlp->head->count; i++) {
         mlp->head->value[i] = input[i];
-        mlp->head->activated[i] = input[i];
     }
 }
 
 void MLP_forward_propagate(MLP *mlp) {
     MLP_layer *cur = mlp->head;
+    cur->activate(cur->value, cur->activated, cur->count);
     while (cur != mlp->tail) {
         MLP_layer *next = cur->next;
         size_t count  = cur->count;
@@ -79,7 +78,7 @@ void MLP_forward_propagate(MLP *mlp) {
             val += next->bias[i];
             next->value[i] = val;
         }
-        next->activate_fn(next->value, next->activated, next->count);
+        next->activate(next->value, next->activated, next->count);
         cur = next;
     }
 }
@@ -89,8 +88,8 @@ void MLP_back_propagate(MLP *mlp, const float *label) {
 
     mlp->loss_grad_fn(cur->activated, label, cur->value_grad, cur->count);
 
-    while (cur->weight != NULL) {
-        cur->activate_grad_fn(cur->value, cur->activated, cur->value_grad, cur->count);
+    while (cur != mlp->head) {
+        cur->activate_grad(cur->value, cur->activated, cur->value_grad, cur->count);
 
         MLP_layer *prev = cur->prev;
 
@@ -112,16 +111,17 @@ void MLP_back_propagate(MLP *mlp, const float *label) {
 
         cur = prev;
     }
+
+    cur->activate_grad(cur->value, cur->activated, cur->value_grad, cur->count);
 }
 
-void MLP_sgd_step(MLP *mlp) {
-    float lr = mlp->learning_rate;
+void MLP_sgd_step(MLP *mlp, float learning_rate) {
     for (MLP_layer *l = mlp->head->next; l != NULL; l = l->next) {
         size_t weight_count = l->count * l->prev->count;
         for (size_t i = 0; i < weight_count; i++)
-            l->weight[i] -= lr * l->weight_grad[i];
+            l->weight[i] -= learning_rate * l->weight_grad[i];
         for (size_t i = 0; i < l->count; i++)
-            l->bias[i] -= lr * l->bias_grad[i];
+            l->bias[i] -= learning_rate * l->bias_grad[i];
     }
 }
 

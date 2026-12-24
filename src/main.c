@@ -4,7 +4,8 @@
 
 #include "mnist.h"
 #include "imath.h"
-#include "MLP.h"
+#include "activate.h"
+#include "model.h"
 
 mnist_image_handle train_images;
 mnist_label_handle train_labels;
@@ -12,7 +13,7 @@ mnist_label_handle train_labels;
 mnist_image_handle test_images;
 mnist_label_handle test_labels;
 
-MLP *mlp;
+model *m;
 
 void init() {
     srand(time(0));
@@ -30,11 +31,13 @@ void init() {
     const MLP_layer_param *params[] = { &layer1, &layer2, &layer3 };
     size_t layer_count = sizeof(params) / sizeof(params[0]);
 
-    mlp = MLP_create(784, layer_count, params, cross_entropy_loss, cross_entropy_grad, 0.005);
+    MLP *mlp = MLP_create(784, layer_count, params, cross_entropy_loss, cross_entropy_grad);
+    conv_base *conv = conv_base_create(1, 28, 28, 1, 3, relu_activate, relu_grad);
+    m = model_create(mlp, conv, 0.005f);
 }
 
 void cleanup() {
-    MLP_free(mlp);
+    model_free(m);
     mnist_close_images(&train_images);
     mnist_close_labels(&train_labels);
     mnist_close_images(&test_images);
@@ -73,15 +76,16 @@ void train(size_t epochs) {
                 label[i] = (i == lbl.value) ? 1.0f : 0.0f;
             }
 
-            MLP_input(mlp, input);
-            MLP_forward_propagate(mlp);
+            model_input(m, input);
+            model_forward_propagate(m);
 
+            MLP *mlp = m->mlp;
             mlp->loss = mlp->loss_fn(mlp->tail->activated,
                                      label, mlp->tail->count);
             loss_sum += mlp->loss;
 
-            MLP_back_propagate(mlp, label);
-            MLP_sgd_step(mlp);
+            model_back_propagate(m, label);
+            model_sgd_step(m);
 
             if ((k + 1) % 5000 == 0) {
                 printf("epoch %zu: %zu/%zu avg_loss=%.4f\n",
@@ -99,9 +103,10 @@ int predict(const mnist_image *img) {
     float input[784];
     flatten_image(img, input);
 
-    MLP_input(mlp, input);
-    MLP_forward_propagate(mlp);
+    model_input(m, input);
+    model_forward_propagate(m);
 
+    MLP *mlp = m->mlp;
     int pred = 0;
     for (size_t i = 1; i < mlp->tail->count; i++) {
         if (mlp->tail->activated[i] > mlp->tail->activated[pred]) {

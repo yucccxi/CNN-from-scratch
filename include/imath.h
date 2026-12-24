@@ -13,19 +13,24 @@ float rand_uniform(void);
 float rand_normal(void);
 float he_init(size_t fan_in);
 
-void relu_activate(const float *value, float *activated, size_t n);
-void sigmoid_activate(const float *value, float *activated, size_t n);
-void softmax_activate(const float *value, float *activated, size_t n);
-
-void relu_grad(const float *value, const float *activated,
-                    float *output_grad, size_t n);
-void sigmoid_grad(const float *value, const float *activated,
-                    float *output_grad, size_t n);
-void softmax_grad(const float *value, const float *activated,
-                    float *output_grad, size_t n);
+typedef float (*MLP_loss_fn)(const float *output, const float *label, size_t n);
+// in-place update gradients
+typedef void  (*MLP_loss_grad_fn)(const float *output, const float *label, float *grad, size_t n);
 
 float cross_entropy_loss(const float *output, const float *label, size_t n);
 void  cross_entropy_grad(const float *output, const float *label,
                             float *delta, size_t n);
+
+float binary_cross_entropy_loss(const float *output, const float *label, size_t n);
+void  binary_cross_entropy_grad(const float *output, const float *label,
+                                    float *delta, size_t n);
+
+float mean_squared_error_loss(const float *output, const float *label, size_t n);
+void  mean_squared_error_grad(const float *output, const float *label,
+                                  float *delta, size_t n);
+
+float mean_absolute_error_loss(const float *output, const float *label, size_t n);
+void  mean_absolute_error_grad(const float *output, const float *label,
+                                   float *delta, size_t n);
 
 #endif

@@ -1,4 +1,5 @@
 #include <stdlib.h>
+#include <stdint.h>
 
 #include "imath.h"
 #include "conv_base.h"
@@ -17,7 +18,8 @@ static size_t output_to_index(conv_base *base, size_t i, size_t j, size_t k) {
 }
 
 conv_base *conv_base_create(size_t channel_count, size_t channel_height, size_t channel_width,
-                      size_t kernel_count, size_t kernel_size) {
+                      size_t kernel_count, size_t kernel_size,
+                      activate_fn activate, activate_grad_fn activate_grad) {
     
     conv_base *base = calloc(1, sizeof(conv_base));
     base->channel_count  = channel_count;
@@ -25,14 +27,22 @@ conv_base *conv_base_create(size_t channel_count, size_t channel_height, size_t 
     base->channel_width  = channel_width;
     base->kernel_count   = kernel_count;
     base->kernel_size    = kernel_size;
+    base->activate       = activate;
+    base->activate_grad  = activate_grad;
 
     size_t ksize = kernel_count * (channel_count * kernel_size * kernel_size);
     size_t osize = kernel_count * channel_width * channel_height;
     size_t isize = channel_count * channel_height * channel_width;
 
-    base->kernel = calloc(ksize, sizeof(float));
-    base->output = calloc(osize, sizeof(float));
-    base->input  = calloc(isize, sizeof(float));
+    base->kernel      = calloc(ksize, sizeof(float));
+    base->kernel_grad = calloc(ksize, sizeof(float));
+    base->bias        = calloc(kernel_count, sizeof(float));
+    base->bias_grad   = calloc(kernel_count, sizeof(float));
+    base->value       = calloc(osize, sizeof(float));
+    base->activated      = calloc(osize, sizeof(float));
+    base->activated_grad = calloc(osize, sizeof(float));
+    base->input       = calloc(isize, sizeof(float));
+    base->input_grad  = calloc(isize, sizeof(float));
 
     for (size_t i = 0; i < ksize; i++) {
         base->kernel[i] = he_init(channel_count * kernel_size * kernel_size);
@@ -64,10 +74,13 @@ void conv_base_forward_propagate(conv_base *base) {
                         }
                     }
                 }
-                base->output[output_to_index(base, o, y, x)] = sum;
+                base->value[output_to_index(base, o, y, x)] = sum + base->bias[o];
             }
         }
     }
+
+    size_t osize = base->kernel_count * H * W;
+    base->activate(base->value, base->activated, osize);
 }
 
 void conv_base_input(conv_base *base, size_t channel_idx, const float *input) {
@@ -78,9 +91,83 @@ void conv_base_input(conv_base *base, size_t channel_idx, const float *input) {
     }
 }
 
+void conv_base_fill_activated_grad(conv_base *base, const float *output_grad) {
+    size_t sz = base->kernel_count * base->channel_height * base->channel_width;
+    for (size_t i = 0; i < sz; i++) {
+        base->activated_grad[i] = output_grad[i];
+    }
+}
+
+void conv_base_back_propagate(conv_base *base) {
+    size_t C = base->channel_count;
+    size_t H = base->channel_height;
+    size_t W = base->channel_width;
+    size_t K = base->kernel_size;
+    size_t pad = K / 2;
+
+    size_t ksize = base->kernel_count * (C * K * K);
+    size_t isize = C * H * W;
+    size_t osize = base->kernel_count * H * W;
+
+    base->activate_grad(base->value, base->activated, base->activated_grad, osize);
+
+    for (size_t i = 0; i < ksize; i++)
+        base->kernel_grad[i] = 0.0f;
+    for (size_t o = 0; o < base->kernel_count; o++)
+        base->bias_grad[o] = 0.0f;
+    for (size_t i = 0; i < isize; i++)
+        base->input_grad[i] = 0.0f;
+
+    for (size_t o = 0; o < base->kernel_count; o++) {
+        for (size_t y = 0; y < H; y++) {
+            for (size_t x = 0; x < W; x++) {
+                float g = base->activated_grad[output_to_index(base, o, y, x)];
+                base->bias_grad[o] += g;
+
+                for (size_t c = 0; c < C; c++) {
+                    for (size_t u = 0; u < K; u++) {
+                        for (size_t v = 0; v < K; v++) {
+                            int64_t iy = (int64_t)y + (int64_t)u - (int64_t)pad;
+                            int64_t ix = (int64_t)x + (int64_t)v - (int64_t)pad;
+                            if (iy < 0 || iy >= (int64_t)H || ix < 0 || ix >= (int64_t)W)
+                                continue;
+
+                            size_t in_idx = output_to_index(base, c, iy, ix);
+                            size_t k_idx  = kernel_to_index(base, o, c, u, v);
+
+                            base->input_grad[in_idx]  += g * base->kernel[k_idx];
+                            base->kernel_grad[k_idx]  += g * base->input[in_idx];
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+void conv_base_sgd_step(conv_base *base, float learning_rate) {
+    size_t ksize = base->kernel_count * base->channel_count
+                 * base->kernel_size * base->kernel_size;
+    for (size_t i = 0; i < ksize; i++) {
+        base->kernel[i] -= learning_rate * base->kernel_grad[i];
+    }
+    for (size_t i = 0; i < base->kernel_count; i++) {
+        base->bias[i] -= learning_rate * base->bias_grad[i];
+    }
+}
+
 void conv_base_free(conv_base *base) {
-    if (base->kernel) free(base->kernel);
-    if (base->output) free(base->output);
-    if (base->input)  free(base->input);
-    if (base)         free(base);
+    
+    if (base == NULL) return;
+
+    if (base->kernel)      free(base->kernel);
+    if (base->kernel_grad) free(base->kernel_grad);
+    if (base->bias)        free(base->bias);
+    if (base->bias_grad)   free(base->bias_grad);
+    if (base->value)       free(base->value);
+    if (base->activated)      free(base->activated);
+    if (base->activated_grad) free(base->activated_grad);
+    if (base->input)       free(base->input);
+    if (base->input_grad)  free(base->input_grad);
+    free(base);
 }
