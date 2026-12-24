@@ -8,6 +8,7 @@ build:
 			./src/comps/MLP.c   	  \
 			./src/comps/conv_base.c \
 			./src/comps/pool.c      \
+			./src/optimizers/momentum.c \
 			./src/model.c \
 			\
 		-lm -o ./out/main

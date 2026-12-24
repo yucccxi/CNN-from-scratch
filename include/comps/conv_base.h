@@ -50,8 +50,6 @@ void conv_base_fill_activated_grad(conv_base *base, const float *output_grad);
 
 void conv_base_back_propagate(conv_base *base);
 
-void conv_base_sgd_step(conv_base *base, float learning_rate);
-
 void conv_base_free(conv_base *base);
 
 #endif

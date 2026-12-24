@@ -60,8 +60,6 @@ void MLP_forward_propagate(MLP *mlp);
 
 void MLP_back_propagate(MLP *mlp, const float *label);
 
-void MLP_sgd_step(MLP *mlp, float learning_rate);
-
 void MLP_layer_free(MLP_layer *layer);
 
 void MLP_free(MLP *mlp);

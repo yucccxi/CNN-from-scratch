@@ -115,16 +115,6 @@ void MLP_back_propagate(MLP *mlp, const float *label) {
     cur->activate_grad(cur->value, cur->activated, cur->value_grad, cur->count);
 }
 
-void MLP_sgd_step(MLP *mlp, float learning_rate) {
-    for (MLP_layer *l = mlp->head->next; l != NULL; l = l->next) {
-        size_t weight_count = l->count * l->prev->count;
-        for (size_t i = 0; i < weight_count; i++)
-            l->weight[i] -= learning_rate * l->weight_grad[i];
-        for (size_t i = 0; i < l->count; i++)
-            l->bias[i] -= learning_rate * l->bias_grad[i];
-    }
-}
-
 void MLP_layer_free(MLP_layer *layer) {
     if (layer->bias)        free(layer->bias);
     if (layer->value)       free(layer->value);

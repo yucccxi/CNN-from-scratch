@@ -4,8 +4,9 @@
 
 model *model_create(conv_base *conv1, pool *pool1,
                     conv_base *conv2, pool *pool2,
-                    MLP *mlp, float learning_rate) {
-    if (conv1 == NULL || pool1 == NULL || conv2 == NULL || pool2 == NULL || mlp == NULL)
+                    MLP *mlp, optimizer *opt) {
+    if (conv1 == NULL || pool1 == NULL || conv2 == NULL || pool2 == NULL
+        || mlp == NULL || opt == NULL)
         return NULL;
 
     size_t conv1_out = conv1->kernel_count * conv1->channel_height * conv1->channel_width;
@@ -31,7 +32,11 @@ model *model_create(conv_base *conv1, pool *pool1,
     m->conv2 = conv2;
     m->pool2 = pool2;
     m->mlp = mlp;
-    m->learning_rate = learning_rate;
+    m->opt = opt;
+
+    m->mlp_weight_states = calloc(mlp->layer_count, sizeof(void *));
+    m->mlp_bias_states = calloc(mlp->layer_count, sizeof(void *));
+    
     return m;
 }
 
@@ -86,15 +91,52 @@ void model_back_propagate(model *m, const float *label) {
     conv_base_back_propagate(m->conv1);
 }
 
-void model_sgd_step(model *m) {
-    float lr = m->learning_rate;
-    MLP_sgd_step(m->mlp, lr);
-    conv_base_sgd_step(m->conv1, lr);
-    conv_base_sgd_step(m->conv2, lr);
+void model_step(model *m) {
+    optimizer *opt = m->opt;
+
+    conv_base *conv1 = m->conv1;
+    size_t conv1_ksize = conv1->kernel_count * conv1->channel_count
+                       * conv1->kernel_size * conv1->kernel_size;
+    optimizer_update(opt, conv1->kernel, conv1->kernel_grad, conv1_ksize,
+                     &m->conv1_kernel_state);
+    optimizer_update(opt, conv1->bias, conv1->bias_grad, conv1->kernel_count,
+                     &m->conv1_bias_state);
+
+    conv_base *conv2 = m->conv2;
+    size_t conv2_ksize = conv2->kernel_count * conv2->channel_count
+                       * conv2->kernel_size * conv2->kernel_size;
+    optimizer_update(opt, conv2->kernel, conv2->kernel_grad, conv2_ksize,
+                     &m->conv2_kernel_state);
+    optimizer_update(opt, conv2->bias, conv2->bias_grad, conv2->kernel_count,
+                     &m->conv2_bias_state);
+
+    size_t idx = 0;
+    for (MLP_layer *l = m->mlp->head->next; l != NULL; l = l->next, idx++) {
+        size_t weight_count = l->count * l->prev->count;
+        optimizer_update(opt, l->weight, l->weight_grad, weight_count,
+                         &m->mlp_weight_states[idx]);
+        optimizer_update(opt, l->bias, l->bias_grad, l->count,
+                         &m->mlp_bias_states[idx]);
+    }
 }
 
 void model_free(model *m) {
     if (m == NULL) return;
+
+    optimizer *opt = m->opt;
+    optimizer_free_state(opt, m->conv1_kernel_state);
+    optimizer_free_state(opt, m->conv1_bias_state);
+    optimizer_free_state(opt, m->conv2_kernel_state);
+    optimizer_free_state(opt, m->conv2_bias_state);
+
+    for (size_t i = 0; i < m->mlp->layer_count; i++) {
+        optimizer_free_state(opt, m->mlp_weight_states[i]);
+        optimizer_free_state(opt, m->mlp_bias_states[i]);
+    }
+    free(m->mlp_weight_states);
+    free(m->mlp_bias_states);
+    optimizer_free(opt);
+
     pool_free(m->pool2);
     conv_base_free(m->conv2);
     pool_free(m->pool1);

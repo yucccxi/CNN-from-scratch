@@ -8,6 +8,7 @@
 #include "imath.h"
 #include "activate.h"
 #include "model.h"
+#include "optimizers/momentum.h"
 
 mnist_image_handle train_images;
 mnist_label_handle train_labels;
@@ -47,7 +48,8 @@ void init() {
                               2, 2, POOL_MAX);
     size_t input_size = pool2->channel_count * pool2->output_height * pool2->output_width;
     MLP *mlp = MLP_create(input_size, layer_count, params, cross_entropy_loss, cross_entropy_grad);
-    m = model_create(conv1, pool1, conv2, pool2, mlp, 0.005f);
+    optimizer *opt = momentum_optimizer_create(0.0005f, 0.9f);
+    m = model_create(conv1, pool1, conv2, pool2, mlp, opt);
 }
 
 void cleanup() {
@@ -106,7 +108,7 @@ void train(size_t epochs) {
             loss_sum += mlp->loss;
 
             model_back_propagate(m, label);
-            model_sgd_step(m);
+            model_step(m);
 
             if ((k + 1) % 1000 == 0 || k + 1 == n) {
                 double elapsed = now_seconds() - epoch_start;

@@ -145,17 +145,6 @@ void conv_base_back_propagate(conv_base *base) {
     }
 }
 
-void conv_base_sgd_step(conv_base *base, float learning_rate) {
-    size_t ksize = base->kernel_count * base->channel_count
-                 * base->kernel_size * base->kernel_size;
-    for (size_t i = 0; i < ksize; i++) {
-        base->kernel[i] -= learning_rate * base->kernel_grad[i];
-    }
-    for (size_t i = 0; i < base->kernel_count; i++) {
-        base->bias[i] -= learning_rate * base->bias_grad[i];
-    }
-}
-
 void conv_base_free(conv_base *base) {
     
     if (base == NULL) return;
