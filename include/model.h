@@ -3,17 +3,23 @@
 
 #include "MLP.h"
 #include "conv_base.h"
+#include "pool.h"
 
 typedef struct model model;
 
 struct model {
     float learning_rate;
 
-    conv_base *conv;
+    conv_base *conv1;
+    pool *pool1;
+    conv_base *conv2;
+    pool *pool2;
     MLP *mlp;
 };
 
-model *model_create(MLP *mlp, conv_base *conv, float learning_rate);
+model *model_create(conv_base *conv1, pool *pool1,
+                    conv_base *conv2, pool *pool2,
+                    MLP *mlp, float learning_rate);
 
 void model_input(model *m, const float *input);
 

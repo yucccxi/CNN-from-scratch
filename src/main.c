@@ -21,22 +21,33 @@ void init() {
     srand(time(0));
 
     train_images = mnist_load_images("./lib/train-images-idx3-ubyte");
-    train_labels = mnist_load_labels("./lib/train-labels-idx1-ubyte");;
+    train_labels = mnist_load_labels("./lib/train-labels-idx1-ubyte");
 
     test_images = mnist_load_images("./lib/t10k-images-idx3-ubyte");
     test_labels = mnist_load_labels("./lib/t10k-labels-idx1-ubyte");
 
-    static const MLP_layer_param layer1 = { 192, relu_activate, relu_grad };
-    static const MLP_layer_param layer2 = { 32, relu_activate, relu_grad };
-    static const MLP_layer_param layer3 = { 10,  softmax_activate, softmax_grad };
-    
+    static const MLP_layer_param layer1 = { 192, relu_activate,    relu_grad    };
+    static const MLP_layer_param layer2 = { 32 , relu_activate,    relu_grad    };
+    static const MLP_layer_param layer3 = { 10 , softmax_activate, softmax_grad };
     const MLP_layer_param *params[] = { &layer1, &layer2, &layer3 };
+
+    // static const MLP_layer_param layer1 = { 128, relu_activate,    relu_grad    };
+    // static const MLP_layer_param layer2 = { 10 , softmax_activate, softmax_grad };
+    // const MLP_layer_param *params[] = { &layer1, &layer2 };
+    
     size_t layer_count = sizeof(params) / sizeof(params[0]);
 
-    conv_base *conv = conv_base_create(1, 28, 28, 8, 3, relu_activate, relu_grad);
-    size_t input_size = conv->kernel_count * conv->channel_height * conv->channel_width;
+    conv_base *conv1 = conv_base_create(1, 28, 28, 32, 3, relu_activate, relu_grad);
+    pool *pool1 = pool_create(conv1->kernel_count, 28, 28, 2, 2, POOL_MAX);
+    conv_base *conv2 = conv_base_create(pool1->channel_count,
+                                        pool1->output_height, pool1->output_width,
+                                        64, 3, relu_activate, relu_grad);
+    pool *pool2 = pool_create(conv2->kernel_count,
+                              conv2->channel_height, conv2->channel_width,
+                              2, 2, POOL_MAX);
+    size_t input_size = pool2->channel_count * pool2->output_height * pool2->output_width;
     MLP *mlp = MLP_create(input_size, layer_count, params, cross_entropy_loss, cross_entropy_grad);
-    m = model_create(mlp, conv, 0.005f);
+    m = model_create(conv1, pool1, conv2, pool2, mlp, 0.005f);
 }
 
 void cleanup() {
@@ -156,7 +167,7 @@ float evaluate(void) {
 int main(int argc, char *argv[]) {
     init();
 
-    train(7);
+    train(3);
     printf("test accuracy: %.2f%%\n", evaluate() * 100.0f);
 
     cleanup();

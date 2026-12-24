@@ -1,0 +1,130 @@
+#include <float.h>
+#include <stdlib.h>
+
+#include "pool.h"
+
+static size_t input_to_index(const pool *p, size_t c, size_t y, size_t x) {
+    return (c * p->channel_height + y) * p->channel_width + x;
+}
+
+static size_t output_to_index(const pool *p, size_t c, size_t y, size_t x) {
+    return (c * p->output_height + y) * p->output_width + x;
+}
+
+pool *pool_create(size_t channel_count, size_t channel_height, size_t channel_width,
+                  size_t pool_size, size_t stride, pool_type type) {
+    pool *p = calloc(1, sizeof(pool));
+    p->channel_count  = channel_count;
+    p->channel_height = channel_height;
+    p->channel_width  = channel_width;
+    p->pool_size      = pool_size;
+    p->stride         = stride;
+    p->type           = type;
+    p->output_height  = (channel_height - pool_size) / stride + 1;
+    p->output_width   = (channel_width - pool_size) / stride + 1;
+
+    size_t isize = channel_count * channel_height * channel_width;
+    size_t osize = channel_count * p->output_height * p->output_width;
+
+    p->input       = calloc(isize, sizeof(float));
+    p->input_grad  = calloc(isize, sizeof(float));
+    p->output      = calloc(osize, sizeof(float));
+    p->output_grad = calloc(osize, sizeof(float));
+    p->argmax      = calloc(osize, sizeof(size_t));
+
+    return p;
+}
+
+void pool_input(pool *p, size_t channel_idx, const float *input) {
+    size_t sz = p->channel_height * p->channel_width;
+    size_t offset = sz * channel_idx;
+    for (size_t i = 0; i < sz; i++) {
+        p->input[offset + i] = input[i];
+    }
+}
+
+void pool_forward_propagate(pool *p) {
+    size_t K = p->pool_size;
+
+    for (size_t c = 0; c < p->channel_count; c++) {
+        for (size_t oy = 0; oy < p->output_height; oy++) {
+            for (size_t ox = 0; ox < p->output_width; ox++) {
+                size_t out_idx = output_to_index(p, c, oy, ox);
+                size_t top = oy * p->stride;
+                size_t left = ox * p->stride;
+
+                if (p->type == POOL_MAX) {
+                    float best = -FLT_MAX;
+                    size_t best_idx = 0;
+                    for (size_t u = 0; u < K; u++) {
+                        for (size_t v = 0; v < K; v++) {
+                            size_t in_idx = input_to_index(p, c, top + u, left + v);
+                            if (p->input[in_idx] > best) {
+                                best = p->input[in_idx];
+                                best_idx = in_idx;
+                            }
+                        }
+                    }
+                    p->output[out_idx] = best;
+                    p->argmax[out_idx] = best_idx;
+                } else {
+                    float sum = 0.0f;
+                    for (size_t u = 0; u < K; u++) {
+                        for (size_t v = 0; v < K; v++) {
+                            sum += p->input[input_to_index(p, c, top + u, left + v)];
+                        }
+                    }
+                    p->output[out_idx] = sum / (float)(K * K);
+                }
+            }
+        }
+    }
+}
+
+void pool_fill_output_grad(pool *p, const float *output_grad) {
+    size_t osize = p->channel_count * p->output_height * p->output_width;
+    for (size_t i = 0; i < osize; i++) {
+        p->output_grad[i] = output_grad[i];
+    }
+}
+
+void pool_back_propagate(pool *p) {
+    size_t K = p->pool_size;
+    size_t isize = p->channel_count * p->channel_height * p->channel_width;
+
+    for (size_t i = 0; i < isize; i++) {
+        p->input_grad[i] = 0.0f;
+    }
+
+    for (size_t c = 0; c < p->channel_count; c++) {
+        for (size_t oy = 0; oy < p->output_height; oy++) {
+            for (size_t ox = 0; ox < p->output_width; ox++) {
+                size_t out_idx = output_to_index(p, c, oy, ox);
+                float g = p->output_grad[out_idx];
+
+                if (p->type == POOL_MAX) {
+                    p->input_grad[p->argmax[out_idx]] += g;
+                } else {
+                    float share = g / (float)(K * K);
+                    size_t top = oy * p->stride;
+                    size_t left = ox * p->stride;
+                    for (size_t u = 0; u < K; u++) {
+                        for (size_t v = 0; v < K; v++) {
+                            p->input_grad[input_to_index(p, c, top + u, left + v)] += share;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+void pool_free(pool *p) {
+    if (p == NULL) return;
+    if (p->input)       free(p->input);
+    if (p->input_grad)  free(p->input_grad);
+    if (p->output)      free(p->output);
+    if (p->output_grad) free(p->output_grad);
+    if (p->argmax)      free(p->argmax);
+    free(p);
+}

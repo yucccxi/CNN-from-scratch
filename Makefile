@@ -7,6 +7,7 @@ build:
 			./src/main.c      \
 			./src/MLP.c   	  \
 			./src/conv_base.c \
+			./src/pool.c      \
 			./src/model.c \
 			\
 		-lm -o ./out/main
