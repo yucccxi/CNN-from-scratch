@@ -1,3 +1,5 @@
+#define _POSIX_C_SOURCE 200809L
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -24,15 +26,16 @@ void init() {
     test_images = mnist_load_images("./lib/t10k-images-idx3-ubyte");
     test_labels = mnist_load_labels("./lib/t10k-labels-idx1-ubyte");
 
-    static const MLP_layer_param layer1 = { 128, relu_activate, relu_grad };
-    static const MLP_layer_param layer2 = { 64, relu_activate, relu_grad };
+    static const MLP_layer_param layer1 = { 192, relu_activate, relu_grad };
+    static const MLP_layer_param layer2 = { 32, relu_activate, relu_grad };
     static const MLP_layer_param layer3 = { 10,  softmax_activate, softmax_grad };
     
     const MLP_layer_param *params[] = { &layer1, &layer2, &layer3 };
     size_t layer_count = sizeof(params) / sizeof(params[0]);
 
-    MLP *mlp = MLP_create(784, layer_count, params, cross_entropy_loss, cross_entropy_grad);
-    conv_base *conv = conv_base_create(1, 28, 28, 1, 3, relu_activate, relu_grad);
+    conv_base *conv = conv_base_create(1, 28, 28, 8, 3, relu_activate, relu_grad);
+    size_t input_size = conv->kernel_count * conv->channel_height * conv->channel_width;
+    MLP *mlp = MLP_create(input_size, layer_count, params, cross_entropy_loss, cross_entropy_grad);
     m = model_create(mlp, conv, 0.005f);
 }
 
@@ -52,6 +55,12 @@ static void flatten_image(const mnist_image *img, float *input) {
     }
 }
 
+double now_seconds(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+}
+
 void train(size_t epochs) {
     float input[784];
     float label[10];
@@ -62,6 +71,7 @@ void train(size_t epochs) {
 
         double loss_sum = 0.0;
         size_t n = train_images.nr_images;
+        double epoch_start = now_seconds();
 
         for (size_t k = 0; k < n; k++) {
             mnist_image img;
@@ -87,14 +97,19 @@ void train(size_t epochs) {
             model_back_propagate(m, label);
             model_sgd_step(m);
 
-            if ((k + 1) % 5000 == 0) {
-                printf("epoch %zu: %zu/%zu avg_loss=%.4f\n",
-                       epoch, k + 1, n,
-                       (float)(loss_sum / (k + 1)));
+            if ((k + 1) % 1000 == 0 || k + 1 == n) {
+                double elapsed = now_seconds() - epoch_start;
+                double speed = elapsed > 0.0 ? (double)(k + 1) / elapsed : 0.0;
+                double eta = speed > 0.0 ? (double)(n - (k + 1)) / speed : 0.0;
+                printf("\repoch %zu: %zu/%zu (%.1f%%) avg_loss=%.4f "
+                       "speed=%.0f samples/s eta=%.1fs   ",
+                       epoch, k + 1, n, 100.0 * (double)(k + 1) / (double)n,
+                       (float)(loss_sum / (k + 1)), speed, eta);
+                fflush(stdout);
             }
         }
 
-        printf("epoch %zu done, avg_loss=%.4f\n",
+        printf("\nepoch %zu done, avg_loss=%.4f\n",
                epoch, (float)(loss_sum / n));
     }
 }
@@ -141,7 +156,7 @@ float evaluate(void) {
 int main(int argc, char *argv[]) {
     init();
 
-    train(5);
+    train(7);
     printf("test accuracy: %.2f%%\n", evaluate() * 100.0f);
 
     cleanup();
