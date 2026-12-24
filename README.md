@@ -2,23 +2,25 @@
 
 I'm learning how neural networks work, so I'm writing a small deep learning framework in C from scratch.
 
-Right now it has convolution layers, pooling layers, an MLP and a `model` wrapper that connects them. I test it on MNIST handwritten digit recognition.
+Right now it has convolution layers, pooling layers, an MLP, a component abstraction and a `model` that connects components in a chain. I test it on MNIST handwritten digit recognition.
 
 ## What I have implemented
 
 - Reading the MNIST data files (in `tools/mnist`)
 - Math helpers and loss functions: cross-entropy, binary cross-entropy, MSE, MAE
 - Activation functions: identity, ReLU, sigmoid, softmax, with their gradients
-- Building blocks (in `comps/`):
+- Components (in `comps/`), each with its own operation table:
   - `conv_base`: convolution layer with bias, activation, forward and backward propagation
   - `pool`: max pooling and average pooling with forward and backward propagation
   - `MLP`: fully-connected layers with forward and backward propagation
-- A `model` wrapper that connects `conv1 -> pool1 -> conv2 -> pool2 -> mlp`
-- SGD training with live progress: average loss, training speed and remaining time per epoch
+- A generic `component` interface with dynamic shapes, forward/backward propagation and parameter groups
+- `model` as a linked list of components: handles input, loss, backpropagation, parameter updates and cleanup
+- Pluggable optimizers through a polymorphic interface, currently Momentum
+- Live training progress: average loss, training speed and remaining time per epoch
 
 ## How the current model works
 
-The network in `main.c` looks like this:
+The network in `main.c` is built by adding components to `model` in order:
 
 - Input: $28 \times 28 \times 1$
 - Conv $3\times3$ + ReLU, 32 filters: $28 \times 28 \times 32$
@@ -33,9 +35,9 @@ Some details:
 
 - Hidden layers use ReLU: $f(x) = \max(0, x)$
 - Output layer uses softmax: $p_i = \frac{e^{z_i}}{\sum_j e^{z_j}}$
-- Loss is cross-entropy: $L = -\sum_i y_i \log p_i$
+- Cross-entropy loss: $L = -\sum_i y_i \log p_i$
 - Weights are initialized with He initialization: $W \sim \mathcal{N}(0, 2 / n)$, where $n$ is the number of inputs to the neuron
-- Optimizer is SGD with learning rate $0.005$, trained for 3 epochs
+- Optimizer is Momentum with learning rate $0.0005$ and momentum $0.9$, trained for 3 epochs
 
 ## Dataset
 
