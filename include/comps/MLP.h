@@ -5,6 +5,7 @@
 
 #include "imath.h"
 #include "activate.h"
+#include "comps/component.h"
 
 typedef struct MLP MLP;
 
@@ -44,24 +45,21 @@ struct MLP {
     MLP_layer *head; // input
     MLP_layer *tail; // output
 
-    float loss;
-    MLP_loss_fn loss_fn;
-    MLP_loss_grad_fn loss_grad_fn;
 };
 
 MLP *MLP_create(size_t input_size, size_t layer_count,
-                    const MLP_layer_param **layer_param,
-                    MLP_loss_fn loss_fn,
-                    MLP_loss_grad_fn loss_grad_fn);
+                    const MLP_layer_param **layer_param);
 
 void MLP_input(MLP *mlp, const float *input);
 
 void MLP_forward_propagate(MLP *mlp);
 
-void MLP_back_propagate(MLP *mlp, const float *label);
+void MLP_back_propagate(MLP *mlp);
 
 void MLP_layer_free(MLP_layer *layer);
 
 void MLP_free(MLP *mlp);
+
+component *mlp_component_create(MLP *mlp);
 
 #endif

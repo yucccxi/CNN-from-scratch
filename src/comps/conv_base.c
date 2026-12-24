@@ -161,3 +161,87 @@ void conv_base_free(conv_base *base) {
     if (base->input_grad)  free(base->input_grad);
     free(base);
 }
+
+static void conv_component_set_input(component *c, const float *input) {
+    conv_base *base = c->impl;
+    size_t channel_size = base->channel_height * base->channel_width;
+    for (size_t ch = 0; ch < base->channel_count; ch++) {
+        conv_base_input(base, ch, input + ch * channel_size);
+    }
+}
+
+static void conv_component_forward(component *c) {
+    conv_base_forward_propagate(c->impl);
+}
+
+static const float *conv_component_get_output(component *c) {
+    conv_base *base = c->impl;
+    return base->activated;
+}
+
+static void conv_component_set_output_grad(component *c, const float *grad) {
+    conv_base_fill_activated_grad(c->impl, grad);
+}
+
+static void conv_component_backward(component *c) {
+    conv_base_back_propagate(c->impl);
+}
+
+static const float *conv_component_get_input_grad(component *c) {
+    conv_base *base = c->impl;
+    return base->input_grad;
+}
+
+static size_t conv_component_param_group_count(component *c) {
+    (void)c;
+    return 2;
+}
+
+static component_param conv_component_get_param(component *c, size_t index) {
+    conv_base *base = c->impl;
+    component_param param;
+    if (index == 0) {
+        param.value = base->kernel;
+        param.grad = base->kernel_grad;
+        param.count = base->kernel_count * base->channel_count
+                    * base->kernel_size * base->kernel_size;
+    } else {
+        param.value = base->bias;
+        param.grad = base->bias_grad;
+        param.count = base->kernel_count;
+    }
+    return param;
+}
+
+static void conv_component_free_impl(component *c) {
+    conv_base_free(c->impl);
+}
+
+static const component_ops conv_component_ops = {
+    .name = "conv",
+    .set_input = conv_component_set_input,
+    .forward = conv_component_forward,
+    .get_output = conv_component_get_output,
+    .set_output_grad = conv_component_set_output_grad,
+    .backward = conv_component_backward,
+    .get_input_grad = conv_component_get_input_grad,
+    .param_group_count = conv_component_param_group_count,
+    .get_param = conv_component_get_param,
+    .free_impl = conv_component_free_impl,
+};
+
+component *conv_component_create(conv_base *base) {
+    if (base == NULL)
+        return NULL;
+
+    size_t in_dims[3] = { base->channel_count, base->channel_height, base->channel_width };
+    size_t out_dims[3] = { base->kernel_count, base->channel_height, base->channel_width };
+
+    component_shape in_shape = component_shape_create(3, in_dims);
+    component_shape out_shape = component_shape_create(3, out_dims);
+
+    component *c = component_create(&conv_component_ops, base, &in_shape, &out_shape);
+    component_shape_free(&in_shape);
+    component_shape_free(&out_shape);
+    return c;
+}

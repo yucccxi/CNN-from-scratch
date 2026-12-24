@@ -3,6 +3,8 @@
 
 #include <stddef.h>
 
+#include "comps/component.h"
+
 typedef struct pool pool;
 
 typedef enum pool_type {
@@ -49,5 +51,7 @@ void pool_fill_output_grad(pool *p, const float *output_grad);
 void pool_back_propagate(pool *p);
 
 void pool_free(pool *p);
+
+component *pool_component_create(pool *p);
 
 #endif

@@ -13,9 +13,9 @@ float rand_uniform(void);
 float rand_normal(void);
 float he_init(size_t fan_in);
 
-typedef float (*MLP_loss_fn)(const float *output, const float *label, size_t n);
+typedef float (*loss_fn)(const float *output, const float *label, size_t n);
 // in-place update gradients
-typedef void  (*MLP_loss_grad_fn)(const float *output, const float *label, float *grad, size_t n);
+typedef void  (*loss_grad_fn)(const float *output, const float *label, float *grad, size_t n);
 
 float cross_entropy_loss(const float *output, const float *label, size_t n);
 void  cross_entropy_grad(const float *output, const float *label,

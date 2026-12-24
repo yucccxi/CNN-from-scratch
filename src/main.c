@@ -1,5 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -7,6 +5,10 @@
 #include "imath.h"
 #include "activate.h"
 #include "model.h"
+
+#include "comps/MLP.h"
+#include "comps/conv_base.h"
+#include "comps/pool.h"
 
 #include "tools/mnist.h"
 
@@ -19,6 +21,7 @@ mnist_image_handle test_images;
 mnist_label_handle test_labels;
 
 model *m;
+MLP *mlp;
 
 void init() {
     srand(time(0));
@@ -33,10 +36,6 @@ void init() {
     static const MLP_layer_param layer2 = { 32 , relu_activate,    relu_grad    };
     static const MLP_layer_param layer3 = { 10 , softmax_activate, softmax_grad };
     const MLP_layer_param *params[] = { &layer1, &layer2, &layer3 };
-
-    // static const MLP_layer_param layer1 = { 128, relu_activate,    relu_grad    };
-    // static const MLP_layer_param layer2 = { 10 , softmax_activate, softmax_grad };
-    // const MLP_layer_param *params[] = { &layer1, &layer2 };
     
     size_t layer_count = sizeof(params) / sizeof(params[0]);
 
@@ -49,9 +48,15 @@ void init() {
                               conv2->channel_height, conv2->channel_width,
                               2, 2, POOL_MAX);
     size_t input_size = pool2->channel_count * pool2->output_height * pool2->output_width;
-    MLP *mlp = MLP_create(input_size, layer_count, params, cross_entropy_loss, cross_entropy_grad);
+    mlp = MLP_create(input_size, layer_count, params);
     optimizer *opt = momentum_optimizer_create(0.0005f, 0.9f);
-    m = model_create(conv1, pool1, conv2, pool2, mlp, opt);
+
+    m = model_create(opt, cross_entropy_loss, cross_entropy_grad);
+    model_add_component(m, conv_component_create(conv1));
+    model_add_component(m, pool_component_create(pool1));
+    model_add_component(m, conv_component_create(conv2));
+    model_add_component(m, pool_component_create(pool2));
+    model_add_component(m, mlp_component_create(mlp));
 }
 
 void cleanup() {
@@ -72,7 +77,7 @@ static void flatten_image(const mnist_image *img, float *input) {
 
 double now_seconds(void) {
     struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
+    timespec_get(&ts, TIME_UTC);
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
 
@@ -104,10 +109,7 @@ void train(size_t epochs) {
             model_input(m, input);
             model_forward_propagate(m);
 
-            MLP *mlp = m->mlp;
-            mlp->loss = mlp->loss_fn(mlp->tail->activated,
-                                     label, mlp->tail->count);
-            loss_sum += mlp->loss;
+            loss_sum += model_loss(m, label);
 
             model_back_propagate(m, label);
             model_step(m);
@@ -136,7 +138,6 @@ int predict(const mnist_image *img) {
     model_input(m, input);
     model_forward_propagate(m);
 
-    MLP *mlp = m->mlp;
     int pred = 0;
     for (size_t i = 1; i < mlp->tail->count; i++) {
         if (mlp->tail->activated[i] > mlp->tail->activated[pred]) {
@@ -171,7 +172,7 @@ float evaluate(void) {
 int main(int argc, char *argv[]) {
     init();
 
-    train(3);
+    train(6);
     printf("test accuracy: %.2f%%\n", evaluate() * 100.0f);
 
     cleanup();

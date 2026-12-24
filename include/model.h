@@ -1,32 +1,29 @@
 #ifndef MODEL_H
 #define MODEL_H
 
-#include "comps/MLP.h"
-#include "comps/conv_base.h"
-#include "comps/pool.h"
+#include <stddef.h>
+
+#include "imath.h"
+#include "comps/component.h"
 #include "optimizers/optimizer.h"
 
 typedef struct model model;
 
 struct model {
-    conv_base *conv1;
-    pool *pool1;
-    conv_base *conv2;
-    pool *pool2;
-    MLP *mlp;
-
+    component *head;
+    component *tail;
     optimizer *opt;
-    void *conv1_kernel_state;
-    void *conv1_bias_state;
-    void *conv2_kernel_state;
-    void *conv2_bias_state;
-    void **mlp_weight_states;
-    void **mlp_bias_states;
+
+    loss_fn loss_func;
+    loss_grad_fn loss_grad_func;
+    float *output_grad;
 };
 
-model *model_create(conv_base *conv1, pool *pool1,
-                    conv_base *conv2, pool *pool2,
-                    MLP *mlp, optimizer *opt);
+model *model_create(optimizer *opt, loss_fn loss_func, loss_grad_fn loss_grad_func);
+
+int model_add_component(model *m, component *c);
+
+float model_loss(model *m, const float *label);
 
 void model_input(model *m, const float *input);
 

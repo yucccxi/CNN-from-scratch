@@ -2,145 +2,134 @@
 
 #include "model.h"
 
-model *model_create(conv_base *conv1, pool *pool1,
-                    conv_base *conv2, pool *pool2,
-                    MLP *mlp, optimizer *opt) {
-    if (conv1 == NULL || pool1 == NULL || conv2 == NULL || pool2 == NULL
-        || mlp == NULL || opt == NULL)
-        return NULL;
+static int shape_compatible(const component_shape *prev_out, const component_shape *next_in) {
+    if (prev_out->count != next_in->count)
+        return 0;
+    // a rank-1 input is a flat vector and accepts any previous layout
+    if (next_in->rank == 1)
+        return 1;
+    if (prev_out->rank != next_in->rank)
+        return 0;
+    for (size_t i = 0; i < next_in->rank; i++) {
+        if (prev_out->dims[i] != next_in->dims[i])
+            return 0;
+    }
+    return 1;
+}
 
-    size_t conv1_out = conv1->kernel_count * conv1->channel_height * conv1->channel_width;
-    size_t pool1_in  = pool1->channel_count * pool1->channel_height * pool1->channel_width;
-    size_t pool1_out = pool1->channel_count * pool1->output_height * pool1->output_width;
-    size_t conv2_in  = conv2->channel_count * conv2->channel_height * conv2->channel_width;
-    size_t conv2_out = conv2->kernel_count * conv2->channel_height * conv2->channel_width;
-    size_t pool2_in  = pool2->channel_count * pool2->channel_height * pool2->channel_width;
-    size_t pool2_out = pool2->channel_count * pool2->output_height * pool2->output_width;
-
-    if (conv1_out != pool1_in)
-        return NULL;
-    if (pool1_out != conv2_in)
-        return NULL;
-    if (conv2_out != pool2_in)
-        return NULL;
-    if (pool2_out != mlp->head->count)
+model *model_create(optimizer *opt, loss_fn loss_func, loss_grad_fn loss_grad_func) {
+    if (opt == NULL || loss_func == NULL || loss_grad_func == NULL)
         return NULL;
 
     model *m = calloc(1, sizeof(model));
-    m->conv1 = conv1;
-    m->pool1 = pool1;
-    m->conv2 = conv2;
-    m->pool2 = pool2;
-    m->mlp = mlp;
     m->opt = opt;
-
-    m->mlp_weight_states = calloc(mlp->layer_count, sizeof(void *));
-    m->mlp_bias_states = calloc(mlp->layer_count, sizeof(void *));
-    
+    m->loss_func = loss_func;
+    m->loss_grad_func = loss_grad_func;
     return m;
 }
 
-void model_input(model *m, const float *input) {
-    conv_base *conv = m->conv1;
-    size_t channel_size = conv->channel_height * conv->channel_width;
-    for (size_t c = 0; c < conv->channel_count; c++) {
-        conv_base_input(conv, c, input + c * channel_size);
+int model_add_component(model *m, component *c) {
+    if (m == NULL || c == NULL)
+        return -1;
+    if (m->tail != NULL && !shape_compatible(&m->tail->output_shape, &c->input_shape))
+        return -1;
+
+    size_t param_group_count = component_param_group_count(c);
+    if (param_group_count > 0) {
+        c->opt_states = calloc(param_group_count, sizeof(void *));
+        if (c->opt_states == NULL)
+            return -1;
     }
+    c->opt_state_count = param_group_count;
+
+    float *output_grad = calloc(c->output_shape.count, sizeof(float));
+    if (output_grad == NULL)
+        return -1;
+
+    free(m->output_grad);
+    m->output_grad = output_grad;
+
+    c->prev = m->tail;
+    c->next = NULL;
+    if (m->tail != NULL) {
+        m->tail->next = c;
+    } else {
+        m->head = c;
+    }
+    m->tail = c;
+    return 0;
+}
+
+float model_loss(model *m, const float *label) {
+    if (m == NULL || m->tail == NULL)
+        return 0.0f;
+    component *tail = m->tail;
+    return m->loss_func(component_get_output(tail), label, tail->output_shape.count);
+}
+
+void model_input(model *m, const float *input) {
+    if (m == NULL || m->head == NULL)
+        return;
+    component_set_input(m->head, input);
 }
 
 void model_forward_propagate(model *m) {
-    conv_base *conv1 = m->conv1;
-    pool *pool1 = m->pool1;
-    conv_base *conv2 = m->conv2;
-    pool *pool2 = m->pool2;
+    if (m == NULL)
+        return;
 
-    conv_base_forward_propagate(conv1);
-    size_t conv1_channel_size = conv1->channel_height * conv1->channel_width;
-    for (size_t c = 0; c < conv1->kernel_count; c++) {
-        pool_input(pool1, c, conv1->activated + c * conv1_channel_size);
+    for (component *c = m->head; c != NULL; c = c->next) {
+        if (c->prev != NULL) {
+            const float *input = component_get_output(c->prev);
+            component_set_input(c, input);
+        }
+        component_forward(c);
     }
-    pool_forward_propagate(pool1);
-
-    size_t pool1_channel_size = pool1->output_height * pool1->output_width;
-    for (size_t c = 0; c < conv2->channel_count; c++) {
-        conv_base_input(conv2, c, pool1->output + c * pool1_channel_size);
-    }
-    conv_base_forward_propagate(conv2);
-
-    size_t conv2_channel_size = conv2->channel_height * conv2->channel_width;
-    for (size_t c = 0; c < conv2->kernel_count; c++) {
-        pool_input(pool2, c, conv2->activated + c * conv2_channel_size);
-    }
-    pool_forward_propagate(pool2);
-
-    MLP_input(m->mlp, pool2->output);
-    MLP_forward_propagate(m->mlp);
 }
 
 void model_back_propagate(model *m, const float *label) {
-    MLP_back_propagate(m->mlp, label);
+    if (m == NULL || m->tail == NULL)
+        return;
 
-    pool_fill_output_grad(m->pool2, m->mlp->head->value_grad);
-    pool_back_propagate(m->pool2);
-    conv_base_fill_activated_grad(m->conv2, m->pool2->input_grad);
-    conv_base_back_propagate(m->conv2);
-
-    pool_fill_output_grad(m->pool1, m->conv2->input_grad);
-    pool_back_propagate(m->pool1);
-    conv_base_fill_activated_grad(m->conv1, m->pool1->input_grad);
-    conv_base_back_propagate(m->conv1);
+    for (component *c = m->tail; c != NULL; c = c->prev) {
+        if (c == m->tail) {
+            const float *output = component_get_output(c);
+            m->loss_grad_func(output, label, m->output_grad, c->output_shape.count);
+            component_set_output_grad(c, m->output_grad);
+        } else {
+            const float *grad = component_get_input_grad(c->next);
+            component_set_output_grad(c, grad);
+        }
+        component_backward(c);
+    }
 }
 
 void model_step(model *m) {
-    optimizer *opt = m->opt;
+    if (m == NULL || m->opt == NULL)
+        return;
 
-    conv_base *conv1 = m->conv1;
-    size_t conv1_ksize = conv1->kernel_count * conv1->channel_count
-                       * conv1->kernel_size * conv1->kernel_size;
-    optimizer_update(opt, conv1->kernel, conv1->kernel_grad, conv1_ksize,
-                     &m->conv1_kernel_state);
-    optimizer_update(opt, conv1->bias, conv1->bias_grad, conv1->kernel_count,
-                     &m->conv1_bias_state);
-
-    conv_base *conv2 = m->conv2;
-    size_t conv2_ksize = conv2->kernel_count * conv2->channel_count
-                       * conv2->kernel_size * conv2->kernel_size;
-    optimizer_update(opt, conv2->kernel, conv2->kernel_grad, conv2_ksize,
-                     &m->conv2_kernel_state);
-    optimizer_update(opt, conv2->bias, conv2->bias_grad, conv2->kernel_count,
-                     &m->conv2_bias_state);
-
-    size_t idx = 0;
-    for (MLP_layer *l = m->mlp->head->next; l != NULL; l = l->next, idx++) {
-        size_t weight_count = l->count * l->prev->count;
-        optimizer_update(opt, l->weight, l->weight_grad, weight_count,
-                         &m->mlp_weight_states[idx]);
-        optimizer_update(opt, l->bias, l->bias_grad, l->count,
-                         &m->mlp_bias_states[idx]);
+    for (component *c = m->head; c != NULL; c = c->next) {
+        for (size_t i = 0; i < c->opt_state_count; i++) {
+            component_param param = component_get_param(c, i);
+            optimizer_update(m->opt, param.value, param.grad, param.count,
+                             &c->opt_states[i]);
+        }
     }
 }
 
 void model_free(model *m) {
-    if (m == NULL) return;
+    if (m == NULL)
+        return;
 
-    optimizer *opt = m->opt;
-    optimizer_free_state(opt, m->conv1_kernel_state);
-    optimizer_free_state(opt, m->conv1_bias_state);
-    optimizer_free_state(opt, m->conv2_kernel_state);
-    optimizer_free_state(opt, m->conv2_bias_state);
-
-    for (size_t i = 0; i < m->mlp->layer_count; i++) {
-        optimizer_free_state(opt, m->mlp_weight_states[i]);
-        optimizer_free_state(opt, m->mlp_bias_states[i]);
+    component *c = m->head;
+    while (c != NULL) {
+        component *next = c->next;
+        for (size_t i = 0; i < c->opt_state_count; i++) {
+            optimizer_free_state(m->opt, c->opt_states[i]);
+        }
+        component_free(c);
+        c = next;
     }
-    free(m->mlp_weight_states);
-    free(m->mlp_bias_states);
-    optimizer_free(opt);
-
-    pool_free(m->pool2);
-    conv_base_free(m->conv2);
-    pool_free(m->pool1);
-    conv_base_free(m->conv1);
-    MLP_free(m->mlp);
+    free(m->output_grad);
+    optimizer_free(m->opt);
     free(m);
 }

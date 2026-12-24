@@ -5,6 +5,7 @@ build:
 			./src/activate.c  \
 			./src/tools/mnist.c     \
 			./src/main.c      \
+			./src/comps/component.c \
 			./src/comps/MLP.c   	  \
 			./src/comps/conv_base.c \
 			./src/comps/pool.c      \

@@ -5,10 +5,8 @@
 
 #include "imath.h"
 
-MLP *MLP_create(size_t input_size, size_t layer_count, 
-                    const MLP_layer_param **layer_param, 
-                    MLP_loss_fn loss_fn, 
-                    MLP_loss_grad_fn loss_grad_fn) {
+MLP *MLP_create(size_t input_size, size_t layer_count,
+                    const MLP_layer_param **layer_param) {
     MLP *mlp = calloc(1, sizeof(MLP));
 
     mlp->layer_count = layer_count;
@@ -52,8 +50,6 @@ MLP *MLP_create(size_t input_size, size_t layer_count,
     mlp->head = head;
     mlp->tail = tail;
 
-    mlp->loss_fn = loss_fn;
-    mlp->loss_grad_fn = loss_grad_fn;
     
     return mlp;
 }
@@ -84,10 +80,8 @@ void MLP_forward_propagate(MLP *mlp) {
     }
 }
 
-void MLP_back_propagate(MLP *mlp, const float *label) {
+void MLP_back_propagate(MLP *mlp) {
     MLP_layer *cur = mlp->tail;
-
-    mlp->loss_grad_fn(cur->activated, label, cur->value_grad, cur->count);
 
     while (cur != mlp->head) {
         cur->activate_grad(cur->value, cur->activated, cur->value_grad, cur->count);
@@ -135,4 +129,98 @@ void MLP_free(MLP *mlp) {
         cur = next;
     }
     free(mlp);
+}
+
+static void mlp_component_set_input(component *c, const float *input) {
+    MLP *mlp = c->impl;
+    MLP_input(mlp, input);
+}
+
+static void mlp_component_forward(component *c) {
+    MLP *mlp = c->impl;
+    MLP_forward_propagate(mlp);
+}
+
+static const float *mlp_component_get_output(component *c) {
+    MLP *mlp = c->impl;
+    return mlp->tail->activated;
+}
+
+static void mlp_component_set_output_grad(component *c, const float *grad) {
+    MLP *mlp = c->impl;
+    for (size_t i = 0; i < mlp->tail->count; i++) {
+        mlp->tail->value_grad[i] = grad[i];
+    }
+}
+
+static void mlp_component_backward(component *c) {
+    MLP *mlp = c->impl;
+    MLP_back_propagate(mlp);
+}
+
+static const float *mlp_component_get_input_grad(component *c) {
+    MLP *mlp = c->impl;
+    return mlp->head->value_grad;
+}
+
+static size_t mlp_component_param_group_count(component *c) {
+    MLP *mlp = c->impl;
+    return 2 * mlp->layer_count;
+}
+
+static component_param mlp_component_get_param(component *c, size_t index) {
+    MLP *mlp = c->impl;
+
+    size_t layer_index = index / 2;
+    size_t is_bias = index % 2;
+
+    MLP_layer *l = mlp->head->next;
+    for (size_t i = 0; i < layer_index; i++) {
+        l = l->next;
+    }
+
+    component_param param;
+    if (is_bias) {
+        param.value = l->bias;
+        param.grad = l->bias_grad;
+        param.count = l->count;
+    } else {
+        param.value = l->weight;
+        param.grad = l->weight_grad;
+        param.count = l->count * l->prev->count;
+    }
+    return param;
+}
+
+static void mlp_component_free_impl(component *c) {
+    MLP_free(c->impl);
+}
+
+static const component_ops mlp_component_ops = {
+    .name = "mlp",
+    .set_input = mlp_component_set_input,
+    .forward = mlp_component_forward,
+    .get_output = mlp_component_get_output,
+    .set_output_grad = mlp_component_set_output_grad,
+    .backward = mlp_component_backward,
+    .get_input_grad = mlp_component_get_input_grad,
+    .param_group_count = mlp_component_param_group_count,
+    .get_param = mlp_component_get_param,
+    .free_impl = mlp_component_free_impl,
+};
+
+component *mlp_component_create(MLP *mlp) {
+    if (mlp == NULL)
+        return NULL;
+
+    size_t in_dims[1] = { mlp->head->count };
+    size_t out_dims[1] = { mlp->tail->count };
+
+    component_shape in_shape = component_shape_create(1, in_dims);
+    component_shape out_shape = component_shape_create(1, out_dims);
+
+    component *c = component_create(&mlp_component_ops, mlp, &in_shape, &out_shape);
+    component_shape_free(&in_shape);
+    component_shape_free(&out_shape);
+    return c;
 }

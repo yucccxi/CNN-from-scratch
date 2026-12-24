@@ -4,6 +4,7 @@
 #include <stddef.h>
 
 #include "activate.h"
+#include "comps/component.h"
 
 typedef struct conv_base conv_base;
 
@@ -51,5 +52,7 @@ void conv_base_fill_activated_grad(conv_base *base, const float *output_grad);
 void conv_base_back_propagate(conv_base *base);
 
 void conv_base_free(conv_base *base);
+
+component *conv_component_create(conv_base *base);
 
 #endif

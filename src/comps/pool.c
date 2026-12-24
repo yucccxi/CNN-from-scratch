@@ -128,3 +128,70 @@ void pool_free(pool *p) {
     if (p->argmax)      free(p->argmax);
     free(p);
 }
+
+static void pool_component_set_input(component *c, const float *input) {
+    pool *p = c->impl;
+    size_t channel_size = p->channel_height * p->channel_width;
+    for (size_t ch = 0; ch < p->channel_count; ch++) {
+        pool_input(p, ch, input + ch * channel_size);
+    }
+}
+
+static void pool_component_forward(component *c) {
+    pool_forward_propagate(c->impl);
+}
+
+static const float *pool_component_get_output(component *c) {
+    pool *p = c->impl;
+    return p->output;
+}
+
+static void pool_component_set_output_grad(component *c, const float *grad) {
+    pool_fill_output_grad(c->impl, grad);
+}
+
+static void pool_component_backward(component *c) {
+    pool_back_propagate(c->impl);
+}
+
+static const float *pool_component_get_input_grad(component *c) {
+    pool *p = c->impl;
+    return p->input_grad;
+}
+
+static size_t pool_component_param_group_count(component *c) {
+    (void)c;
+    return 0;
+}
+
+static void pool_component_free_impl(component *c) {
+    pool_free(c->impl);
+}
+
+static const component_ops pool_component_ops = {
+    .name = "pool",
+    .set_input = pool_component_set_input,
+    .forward = pool_component_forward,
+    .get_output = pool_component_get_output,
+    .set_output_grad = pool_component_set_output_grad,
+    .backward = pool_component_backward,
+    .get_input_grad = pool_component_get_input_grad,
+    .param_group_count = pool_component_param_group_count,
+    .free_impl = pool_component_free_impl,
+};
+
+component *pool_component_create(pool *p) {
+    if (p == NULL)
+        return NULL;
+
+    size_t in_dims[3] = { p->channel_count, p->channel_height, p->channel_width };
+    size_t out_dims[3] = { p->channel_count, p->output_height, p->output_width };
+
+    component_shape in_shape = component_shape_create(3, in_dims);
+    component_shape out_shape = component_shape_create(3, out_dims);
+
+    component *c = component_create(&pool_component_ops, p, &in_shape, &out_shape);
+    component_shape_free(&in_shape);
+    component_shape_free(&out_shape);
+    return c;
+}
