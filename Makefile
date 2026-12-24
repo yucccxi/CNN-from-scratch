@@ -7,8 +7,8 @@ build:
 			./src/tools/log.c       \
 			./src/main.c      \
 			./src/comps/component.c \
-			./src/comps/MLP.c   	  \
-			./src/comps/conv_base.c \
+			./src/comps/mlp.c   	  \
+			./src/comps/conv.c \
 			./src/comps/pool.c      \
 			./src/optimizers/momentum.c \
 			./src/model.c \

@@ -7,18 +7,18 @@
 #include "activate.h"
 #include "comps/component.h"
 
-typedef struct MLP MLP;
+typedef struct mlp mlp;
 
-typedef struct MLP_layer MLP_layer;
-typedef struct MLP_layer_param MLP_layer_param;
+typedef struct mlp_layer mlp_layer;
+typedef struct mlp_layer_param mlp_layer_param;
 
-struct MLP_layer_param {
+struct mlp_layer_param {
     size_t count;
     activate_fn      activate;
     activate_grad_fn activate_grad;
 };
 
-struct MLP_layer {
+struct mlp_layer {
     size_t count;
     float *value;
     float *activated;
@@ -33,33 +33,33 @@ struct MLP_layer {
     float *weight_grad;
     float *bias_grad;
 
-    MLP_layer *prev;
-    MLP_layer *next;
+    mlp_layer *prev;
+    mlp_layer *next;
 
     activate_fn      activate;
     activate_grad_fn activate_grad;
 };
 
-struct MLP {
+struct mlp {
     size_t layer_count; // excluded input layer
-    MLP_layer *head; // input
-    MLP_layer *tail; // output
+    mlp_layer *head; // input
+    mlp_layer *tail; // output
 
 };
 
-MLP *MLP_create(size_t input_size, size_t layer_count,
-                    const MLP_layer_param **layer_param);
+mlp *mlp_create(size_t input_size, size_t layer_count,
+                    const mlp_layer_param **layer_param);
 
-void MLP_input(MLP *mlp, const float *input);
+void mlp_input(mlp *net, const float *input);
 
-void MLP_forward_propagate(MLP *mlp);
+void mlp_forward_propagate(mlp *net);
 
-void MLP_back_propagate(MLP *mlp);
+void mlp_back_propagate(mlp *net);
 
-void MLP_layer_free(MLP_layer *layer);
+void mlp_layer_free(mlp_layer *layer);
 
-void MLP_free(MLP *mlp);
+void mlp_free(mlp *net);
 
-component *mlp_component_create(MLP *mlp);
+component *mlp_component_create(mlp *net);
 
 #endif

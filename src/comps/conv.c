@@ -1,28 +1,28 @@
 #include <stdlib.h>
 #include <stdint.h>
 
-#include "comps/conv_base.h"
+#include "comps/conv.h"
 
 #include "imath.h"
 
-static size_t kernel_to_index(conv_base *base, size_t i, size_t j, size_t k, size_t l) {
+static size_t kernel_to_index(conv *base, size_t i, size_t j, size_t k, size_t l) {
     size_t p = base->channel_count * base->kernel_size * base->kernel_size;
     size_t q = base->kernel_size * base->kernel_size;
     size_t r = base->kernel_size;
     return p * i + q * j + r * k + l;
 }
 
-static size_t output_to_index(conv_base *base, size_t i, size_t j, size_t k) {
+static size_t output_to_index(conv *base, size_t i, size_t j, size_t k) {
     size_t p = base->channel_width * base->channel_height;
     size_t q = base->channel_height;
     return p * i + q * j + k;
 }
 
-conv_base *conv_base_create(size_t channel_count, size_t channel_height, size_t channel_width,
+conv *conv_create(size_t channel_count, size_t channel_height, size_t channel_width,
                       size_t kernel_count, size_t kernel_size,
                       activate_fn activate, activate_grad_fn activate_grad) {
     
-    conv_base *base = calloc(1, sizeof(conv_base));
+    conv *base = calloc(1, sizeof(conv));
     base->channel_count  = channel_count;
     base->channel_height = channel_height;
     base->channel_width  = channel_width;
@@ -52,7 +52,7 @@ conv_base *conv_base_create(size_t channel_count, size_t channel_height, size_t 
     return base;
 }
 
-void conv_base_forward_propagate(conv_base *base) {
+void conv_forward_propagate(conv *base) {
     size_t C = base->channel_count;
     size_t H = base->channel_height;
     size_t W = base->channel_width;
@@ -84,7 +84,7 @@ void conv_base_forward_propagate(conv_base *base) {
     base->activate(base->value, base->activated, osize);
 }
 
-void conv_base_input(conv_base *base, size_t channel_idx, const float *input) {
+void conv_input(conv *base, size_t channel_idx, const float *input) {
     size_t sz     = base->channel_height * base->channel_width;
     size_t offset = sz * channel_idx;
     for (size_t i = 0; i < sz; i++) {
@@ -92,14 +92,14 @@ void conv_base_input(conv_base *base, size_t channel_idx, const float *input) {
     }
 }
 
-void conv_base_fill_activated_grad(conv_base *base, const float *output_grad) {
+void conv_fill_activated_grad(conv *base, const float *output_grad) {
     size_t sz = base->kernel_count * base->channel_height * base->channel_width;
     for (size_t i = 0; i < sz; i++) {
         base->activated_grad[i] = output_grad[i];
     }
 }
 
-void conv_base_back_propagate(conv_base *base) {
+void conv_back_propagate(conv *base) {
     size_t C = base->channel_count;
     size_t H = base->channel_height;
     size_t W = base->channel_width;
@@ -146,7 +146,7 @@ void conv_base_back_propagate(conv_base *base) {
     }
 }
 
-void conv_base_free(conv_base *base) {
+void conv_free(conv *base) {
     
     if (base == NULL) return;
 
@@ -163,32 +163,32 @@ void conv_base_free(conv_base *base) {
 }
 
 static void conv_component_set_input(component *c, const float *input) {
-    conv_base *base = c->impl;
+    conv *base = c->impl;
     size_t channel_size = base->channel_height * base->channel_width;
     for (size_t ch = 0; ch < base->channel_count; ch++) {
-        conv_base_input(base, ch, input + ch * channel_size);
+        conv_input(base, ch, input + ch * channel_size);
     }
 }
 
 static void conv_component_forward(component *c) {
-    conv_base_forward_propagate(c->impl);
+    conv_forward_propagate(c->impl);
 }
 
 static const float *conv_component_get_output(component *c) {
-    conv_base *base = c->impl;
+    conv *base = c->impl;
     return base->activated;
 }
 
 static void conv_component_set_output_grad(component *c, const float *grad) {
-    conv_base_fill_activated_grad(c->impl, grad);
+    conv_fill_activated_grad(c->impl, grad);
 }
 
 static void conv_component_backward(component *c) {
-    conv_base_back_propagate(c->impl);
+    conv_back_propagate(c->impl);
 }
 
 static const float *conv_component_get_input_grad(component *c) {
-    conv_base *base = c->impl;
+    conv *base = c->impl;
     return base->input_grad;
 }
 
@@ -198,7 +198,7 @@ static size_t conv_component_param_group_count(component *c) {
 }
 
 static component_param conv_component_get_param(component *c, size_t index) {
-    conv_base *base = c->impl;
+    conv *base = c->impl;
     component_param param;
     if (index == 0) {
         param.value = base->kernel;
@@ -214,7 +214,7 @@ static component_param conv_component_get_param(component *c, size_t index) {
 }
 
 static void conv_component_free_impl(component *c) {
-    conv_base_free(c->impl);
+    conv_free(c->impl);
 }
 
 static const component_ops conv_component_ops = {
@@ -230,7 +230,7 @@ static const component_ops conv_component_ops = {
     .free_impl = conv_component_free_impl,
 };
 
-component *conv_component_create(conv_base *base) {
+component *conv_component_create(conv *base) {
     if (base == NULL)
         return NULL;
 

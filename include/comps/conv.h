@@ -1,14 +1,14 @@
-#ifndef CONV_BASE_H
-#define CONV_BASE_H
+#ifndef CONV_H
+#define CONV_H
 
 #include <stddef.h>
 
 #include "activate.h"
 #include "comps/component.h"
 
-typedef struct conv_base conv_base;
+typedef struct conv conv;
 
-struct conv_base {
+struct conv {
     // shape of input image
     size_t channel_count;
     size_t channel_height;
@@ -39,20 +39,20 @@ struct conv_base {
     activate_grad_fn activate_grad;
 };
 
-conv_base *conv_base_create(size_t channel_count, size_t channel_height, size_t channel_width,
+conv *conv_create(size_t channel_count, size_t channel_height, size_t channel_width,
                       size_t kernel_count, size_t kernel_size,
                       activate_fn activate, activate_grad_fn activate_grad);
 
-void conv_base_input(conv_base *base, size_t channel, const float *input);
+void conv_input(conv *base, size_t channel, const float *input);
 
-void conv_base_forward_propagate(conv_base *base);
+void conv_forward_propagate(conv *base);
 
-void conv_base_fill_activated_grad(conv_base *base, const float *output_grad);
+void conv_fill_activated_grad(conv *base, const float *output_grad);
 
-void conv_base_back_propagate(conv_base *base);
+void conv_back_propagate(conv *base);
 
-void conv_base_free(conv_base *base);
+void conv_free(conv *base);
 
-component *conv_component_create(conv_base *base);
+component *conv_component_create(conv *base);
 
 #endif

@@ -10,7 +10,7 @@ Right now it has convolution layers, pooling layers, an MLP, a component abstrac
 - Math helpers and loss functions: cross-entropy, binary cross-entropy, MSE, MAE
 - Activation functions: identity, ReLU, sigmoid, softmax, with their gradients
 - Components (in `comps/`), each with its own operation table:
-  - `conv_base`: convolution layer with bias, activation, forward and backward propagation
+  - `conv`: convolution layer with bias, activation, forward and backward propagation
   - `pool`: max pooling and average pooling with forward and backward propagation
   - `MLP`: fully-connected layers with forward and backward propagation
 - A generic `component` interface with dynamic shapes, forward/backward propagation and parameter groups

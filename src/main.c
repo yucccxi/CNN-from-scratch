@@ -6,8 +6,8 @@
 #include "activate.h"
 #include "model.h"
 
-#include "comps/MLP.h"
-#include "comps/conv_base.h"
+#include "comps/mlp.h"
+#include "comps/conv.h"
 #include "comps/pool.h"
 
 #include "tools/mnist.h"
@@ -21,7 +21,7 @@ mnist_image_handle test_images;
 mnist_label_handle test_labels;
 
 model *m;
-MLP *mlp;
+mlp *net;
 
 void init() {
     srand(time(0));
@@ -32,23 +32,23 @@ void init() {
     test_images = mnist_load_images("./lib/t10k-images-idx3-ubyte");
     test_labels = mnist_load_labels("./lib/t10k-labels-idx1-ubyte");
 
-    static const MLP_layer_param layer1 = { 192, relu_activate,    relu_grad    };
-    static const MLP_layer_param layer2 = { 32 , relu_activate,    relu_grad    };
-    static const MLP_layer_param layer3 = { 10 , softmax_activate, softmax_grad };
-    const MLP_layer_param *params[] = { &layer1, &layer2, &layer3 };
+    static const mlp_layer_param layer1 = { 192, relu_activate,    relu_grad    };
+    static const mlp_layer_param layer2 = { 32 , relu_activate,    relu_grad    };
+    static const mlp_layer_param layer3 = { 10 , softmax_activate, softmax_grad };
+    const mlp_layer_param *params[] = { &layer1, &layer2, &layer3 };
     
     size_t layer_count = sizeof(params) / sizeof(params[0]);
 
-    conv_base *conv1 = conv_base_create(1, 28, 28, 32, 3, relu_activate, relu_grad);
+    conv *conv1 = conv_create(1, 28, 28, 32, 3, relu_activate, relu_grad);
     pool *pool1 = pool_create(conv1->kernel_count, 28, 28, 2, 2, POOL_MAX);
-    conv_base *conv2 = conv_base_create(pool1->channel_count,
+    conv *conv2 = conv_create(pool1->channel_count,
                                         pool1->output_height, pool1->output_width,
                                         64, 3, relu_activate, relu_grad);
     pool *pool2 = pool_create(conv2->kernel_count,
                               conv2->channel_height, conv2->channel_width,
                               2, 2, POOL_MAX);
     size_t input_size = pool2->channel_count * pool2->output_height * pool2->output_width;
-    mlp = MLP_create(input_size, layer_count, params);
+    net = mlp_create(input_size, layer_count, params);
     optimizer *opt = momentum_optimizer_create(0.0005f, 0.9f);
 
     m = model_create(opt, cross_entropy_loss, cross_entropy_grad);
@@ -56,7 +56,7 @@ void init() {
     model_add_component(m, pool_component_create(pool1));
     model_add_component(m, conv_component_create(conv2));
     model_add_component(m, pool_component_create(pool2));
-    model_add_component(m, mlp_component_create(mlp));
+    model_add_component(m, mlp_component_create(net));
 }
 
 void cleanup() {
@@ -139,8 +139,8 @@ int predict(const mnist_image *img) {
     model_forward_propagate(m);
 
     int pred = 0;
-    for (size_t i = 1; i < mlp->tail->count; i++) {
-        if (mlp->tail->activated[i] > mlp->tail->activated[pred]) {
+    for (size_t i = 1; i < net->tail->count; i++) {
+        if (net->tail->activated[i] > net->tail->activated[pred]) {
             pred = i;
         }
     }
