@@ -4,10 +4,12 @@
 #include <stdlib.h>
 #include <time.h>
 
-#include "tools/mnist.h"
 #include "imath.h"
 #include "activate.h"
 #include "model.h"
+
+#include "tools/mnist.h"
+
 #include "optimizers/momentum.h"
 
 mnist_image_handle train_images;

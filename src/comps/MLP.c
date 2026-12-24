@@ -2,6 +2,7 @@
 #include <assert.h>
 
 #include "comps/MLP.h"
+
 #include "imath.h"
 
 MLP *MLP_create(size_t input_size, size_t layer_count, 
