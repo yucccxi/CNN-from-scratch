@@ -1,6 +1,6 @@
 #include <stdio.h>
 
-#include "mnist.h"
+#include "tools/mnist.h"
 
 static uint32_t rev(uint32_t in) {
     uint32_t ret = 0;

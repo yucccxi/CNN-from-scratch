@@ -2,20 +2,6 @@
 
 #include "model.h"
 
-static void pool_from_conv(pool *p, conv_base *conv) {
-    size_t channel_size = conv->channel_height * conv->channel_width;
-    for (size_t c = 0; c < conv->kernel_count; c++) {
-        pool_input(p, c, conv->activated + c * channel_size);
-    }
-}
-
-static void conv_from_pool(conv_base *conv, pool *p) {
-    size_t channel_size = p->output_height * p->output_width;
-    for (size_t c = 0; c < conv->channel_count; c++) {
-        conv_base_input(conv, c, p->output + c * channel_size);
-    }
-}
-
 model *model_create(conv_base *conv1, pool *pool1,
                     conv_base *conv2, pool *pool2,
                     MLP *mlp, float learning_rate) {
@@ -58,16 +44,31 @@ void model_input(model *m, const float *input) {
 }
 
 void model_forward_propagate(model *m) {
-    conv_base_forward_propagate(m->conv1);
-    pool_from_conv(m->pool1, m->conv1);
-    pool_forward_propagate(m->pool1);
+    conv_base *conv1 = m->conv1;
+    pool *pool1 = m->pool1;
+    conv_base *conv2 = m->conv2;
+    pool *pool2 = m->pool2;
 
-    conv_from_pool(m->conv2, m->pool1);
-    conv_base_forward_propagate(m->conv2);
-    pool_from_conv(m->pool2, m->conv2);
-    pool_forward_propagate(m->pool2);
+    conv_base_forward_propagate(conv1);
+    size_t conv1_channel_size = conv1->channel_height * conv1->channel_width;
+    for (size_t c = 0; c < conv1->kernel_count; c++) {
+        pool_input(pool1, c, conv1->activated + c * conv1_channel_size);
+    }
+    pool_forward_propagate(pool1);
 
-    MLP_input(m->mlp, m->pool2->output);
+    size_t pool1_channel_size = pool1->output_height * pool1->output_width;
+    for (size_t c = 0; c < conv2->channel_count; c++) {
+        conv_base_input(conv2, c, pool1->output + c * pool1_channel_size);
+    }
+    conv_base_forward_propagate(conv2);
+
+    size_t conv2_channel_size = conv2->channel_height * conv2->channel_width;
+    for (size_t c = 0; c < conv2->kernel_count; c++) {
+        pool_input(pool2, c, conv2->activated + c * conv2_channel_size);
+    }
+    pool_forward_propagate(pool2);
+
+    MLP_input(m->mlp, pool2->output);
     MLP_forward_propagate(m->mlp);
 }
 

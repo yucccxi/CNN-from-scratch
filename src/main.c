@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <time.h>
 
-#include "mnist.h"
+#include "tools/mnist.h"
 #include "imath.h"
 #include "activate.h"
 #include "model.h"
@@ -171,5 +171,6 @@ int main(int argc, char *argv[]) {
     printf("test accuracy: %.2f%%\n", evaluate() * 100.0f);
 
     cleanup();
+
     return 0;
 }

@@ -2,7 +2,7 @@
 #include <stdint.h>
 
 #include "imath.h"
-#include "conv_base.h"
+#include "comps/conv_base.h"
 
 static size_t kernel_to_index(conv_base *base, size_t i, size_t j, size_t k, size_t l) {
     size_t p = base->channel_count * base->kernel_size * base->kernel_size;

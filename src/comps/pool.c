@@ -1,7 +1,7 @@
 #include <float.h>
 #include <stdlib.h>
 
-#include "pool.h"
+#include "comps/pool.h"
 
 static size_t input_to_index(const pool *p, size_t c, size_t y, size_t x) {
     return (c * p->channel_height + y) * p->channel_width + x;

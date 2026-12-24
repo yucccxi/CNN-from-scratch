@@ -1,9 +1,9 @@
 #ifndef MODEL_H
 #define MODEL_H
 
-#include "MLP.h"
-#include "conv_base.h"
-#include "pool.h"
+#include "comps/MLP.h"
+#include "comps/conv_base.h"
+#include "comps/pool.h"
 
 typedef struct model model;
 
