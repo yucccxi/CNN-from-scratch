@@ -230,6 +230,18 @@ static int conv_write_shape(ser_writer *w, const component_shape *shape) {
     return 0;
 }
 
+/**
+ * Read a serialized shape and verify that it matches the expected shape.
+ *
+ * @param r Reader positioned at the serialized shape.
+ * @param expected Component shape that the file must match.
+ * @return 0 on success, -1 on truncated data or rank/dimension mismatch.
+ *
+ * @note The serialized shape is redundant for conv because the input and
+ *       output shapes can be derived from the config fields. It is kept for
+ *       consistency checking and to keep the component block layout uniform
+ *       with other components.
+ */
 static int conv_read_shape_check(ser_reader *r, const component_shape *expected) {
     uint32_t rank;
     if (ser_read_u32(r, &rank) != 0) return -1;
@@ -349,6 +361,20 @@ static int conv_component_serialize(const component *c, const optimizer *opt,
     return 0;
 }
 
+/**
+ * Validate convolution dimensions read from a checkpoint before allocation.
+ *
+ * Checks that all dimensions are non-zero and that the input element count
+ * (C*H*W), output element count (O*H*W) and kernel element count (O*C*K*K)
+ * do not overflow size_t.
+ *
+ * @param C Number of input channels.
+ * @param H Input height.
+ * @param W Input width.
+ * @param O Number of output channels (kernels).
+ * @param K Kernel size.
+ * @return 1 if the dimensions are valid, 0 otherwise.
+ */
 static int conv_dims_valid(size_t C, size_t H, size_t W, size_t O, size_t K) {
     if (C == 0 || H == 0 || W == 0 || O == 0 || K == 0) return 0;
     size_t t;

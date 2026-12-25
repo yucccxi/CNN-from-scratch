@@ -209,6 +209,18 @@ static int mlp_write_shape(ser_writer *w, const component_shape *shape) {
     return 0;
 }
 
+/**
+ * Read a serialized shape and verify that it matches the expected shape.
+ *
+ * @param r Reader positioned at the serialized shape.
+ * @param expected Component shape that the file must match.
+ * @return 0 on success, -1 on truncated data or rank/dimension mismatch.
+ *
+ * @note The serialized shape is redundant for mlp because the input size and
+ *       output size can be derived from the layer config. It is kept for
+ *       consistency checking and to keep the component block layout uniform
+ *       with other components.
+ */
 static int mlp_read_shape_check(ser_reader *r, const component_shape *expected) {
     uint32_t rank;
     if (ser_read_u32(r, &rank) != 0) return -1;

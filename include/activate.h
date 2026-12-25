@@ -23,6 +23,7 @@ void softmax_grad(const float *value, const float *activated,
 
 /**
  * Return the serialized name of an activation function pair.
+ * 
  * @param activate Forward activation function pointer.
  * @param activate_grad Corresponding gradient function pointer.
  * @return Static name string on match, or NULL if the pair is unknown.
@@ -31,6 +32,7 @@ const char *activate_name(activate_fn activate, activate_grad_fn activate_grad);
 
 /**
  * Resolve an activation name to its forward and gradient function pair.
+ * 
  * @param name Serialized activation name.
  * @param activate Output for the forward activation function pointer.
  * @param activate_grad Output for the gradient function pointer.

@@ -104,13 +104,6 @@ static inline const char *component_name(const component *c) {
     return c->ops->name(c);
 }
 
-/**
- * Serialize a component block through its ops callback.
- * @param c Component to serialize.
- * @param opt Optimizer used to encode non-null parameter-group states.
- * @param w Writer receiving the component block.
- * @return 0 on success, -1 on invalid component or serialization failure.
- */
 static inline int component_serialize(const component *c, const optimizer *opt,
                                       ser_writer *w) {
     if (c == NULL || c->ops == NULL || c->ops->serialize == NULL)
@@ -118,13 +111,6 @@ static inline int component_serialize(const component *c, const optimizer *opt,
     return c->ops->serialize(c, opt, w);
 }
 
-/**
- * Create a component by deserializing through the selected ops.
- * @param ops Component ops table providing the factory callback.
- * @param opt Optimizer used to decode and allocate parameter-group states.
- * @param r Reader positioned after the component type name.
- * @return New loaded component on success, NULL on invalid ops or parse failure.
- */
 static inline component *component_deserialize(const component_ops *ops,
                                                optimizer *opt, ser_reader *r) {
     if (ops == NULL || ops->deserialize == NULL)

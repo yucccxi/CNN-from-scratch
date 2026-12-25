@@ -7,8 +7,15 @@
 #include "tools/log.h"
 
 #define MODEL_FILE_VERSION 1u
-static const unsigned char MODEL_FILE_MAGIC[4] = { 'C', 'N', 'N', 'F' };
+
+/**
+ * Maximum byte capacity of buffers used to read serialized loss, optimizer
+ * and component type names, including the terminating null character.
+ * Names longer than or equal to this limit are rejected during loading.
+ */
 #define MODEL_NAME_MAX 64
+
+static const unsigned char MODEL_FILE_MAGIC[4] = { 'C', 'N', 'N', 'F' };
 
 static void shape_to_string(const component_shape *shape, char *buf, size_t cap) {
     if (cap == 0) return;
@@ -118,6 +125,7 @@ int model_add_component(model *m, component *c) {
     shape_to_string(&c->output_shape, out_buf, sizeof(out_buf));
     LOG_INFO("added component '%s': %s -> %s (%zu parameter groups)",
              name, in_buf, out_buf, param_group_count);
+
     return 0;
 }
 
@@ -125,6 +133,7 @@ float model_loss(model *m, const float *label) {
     if (m == NULL || m->tail == NULL)
         return 0.0f;
     component *tail = m->tail;
+
     return m->loss_func(component_get_output(tail), label, tail->output_shape.count);
 }
 
@@ -190,6 +199,7 @@ int model_save(const model *m, const char *path) {
     for (const component *c = m->head; c != NULL; c = c->next) {
         component_count++;
     }
+
     if (component_count > UINT32_MAX) {
         LOG_ERROR("model_save: too many components");
         goto fail;
@@ -242,6 +252,7 @@ int model_save(const model *m, const char *path) {
         LOG_ERROR("model_save: cannot open '%s' for writing", path);
         goto fail;
     }
+
     size_t written = fwrite(w.data, 1, w.size, fp);
     if (written != w.size) {
         LOG_ERROR("model_save: failed to write '%s'", path);
@@ -249,6 +260,7 @@ int model_save(const model *m, const char *path) {
         remove(path);
         goto fail;
     }
+
     if (fclose(fp) != 0) {
         LOG_ERROR("model_save: failed to close '%s'", path);
         remove(path);
@@ -256,6 +268,7 @@ int model_save(const model *m, const char *path) {
     }
 
     ser_writer_free(&w);
+
     return 0;
 
 fail:
@@ -288,17 +301,20 @@ static int read_entire_file(const char *path, unsigned char **out, size_t *out_s
         LOG_ERROR("model_load: cannot open '%s'", path);
         return -1;
     }
+
     if (fseek(fp, 0, SEEK_END) != 0) {
         LOG_ERROR("model_load: failed to seek '%s'", path);
         fclose(fp);
         return -1;
     }
+
     long end = ftell(fp);
     if (end < 0) {
         LOG_ERROR("model_load: failed to get size of '%s'", path);
         fclose(fp);
         return -1;
     }
+
     if (fseek(fp, 0, SEEK_SET) != 0) {
         LOG_ERROR("model_load: failed to rewind '%s'", path);
         fclose(fp);
@@ -312,12 +328,14 @@ static int read_entire_file(const char *path, unsigned char **out, size_t *out_s
         fclose(fp);
         return -1;
     }
+
     if (size > 0 && fread(buf, 1, size, fp) != size) {
         LOG_ERROR("model_load: failed to read '%s'", path);
         free(buf);
         fclose(fp);
         return -1;
     }
+
     if (fclose(fp) != 0) {
         LOG_ERROR("model_load: failed to close '%s'", path);
         free(buf);
@@ -372,8 +390,10 @@ model *model_load(const char *path) {
         LOG_ERROR("model_load: invalid loss name");
         goto fail;
     }
+
     loss_fn loss;
     loss_grad_fn loss_grad;
+
     if (loss_lookup(loss_buf, &loss, &loss_grad) != 0) {
         LOG_ERROR("model_load: unknown loss function '%s'", loss_buf);
         goto fail;
@@ -384,6 +404,7 @@ model *model_load(const char *path) {
         LOG_ERROR("model_load: invalid optimizer name");
         goto fail;
     }
+
     const optimizer_ops *opt_ops = optimizer_ops_lookup(opt_buf);
     if (opt_ops == NULL) {
         LOG_ERROR("model_load: unknown optimizer '%s'", opt_buf);
@@ -395,11 +416,13 @@ model *model_load(const char *path) {
         LOG_ERROR("model_load: truncated optimizer config size");
         goto fail;
     }
+
     ser_reader config_r;
     if (ser_reader_slice(&r, config_size, &config_r) != 0) {
         LOG_ERROR("model_load: truncated optimizer config");
         goto fail;
     }
+
     opt = optimizer_deserialize_config(opt_ops, &config_r);
     if (opt == NULL || ser_reader_remaining(&config_r) != 0) {
         LOG_ERROR("model_load: invalid optimizer config");
@@ -415,6 +438,7 @@ model *model_load(const char *path) {
         opt = NULL;
         goto fail;
     }
+
     opt = NULL;
 
     for (uint32_t i = 0; i < component_count; i++) {
@@ -456,6 +480,7 @@ fail:
     } else if (opt != NULL) {
         optimizer_free(opt);
     }
+
     return NULL;
 }
 

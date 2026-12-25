@@ -13,6 +13,7 @@ struct optimizer_ops {
 
     /**
      * Write all optimizer config hyperparameters to the writer.
+     * 
      * @param opt Optimizer whose config is serialized.
      * @param w Writer receiving the config bytes.
      * @return 0 on success, -1 on failure.
@@ -21,6 +22,7 @@ struct optimizer_ops {
 
     /**
      * Create a new optimizer and read its config from the reader.
+     * 
      * @param r Reader positioned at the optimizer config.
      * @return New optimizer on success, NULL on failure.
      */
@@ -28,6 +30,7 @@ struct optimizer_ops {
 
     /**
      * Write one optimizer state object for a parameter group.
+     * 
      * @param opt Optimizer owning the state format.
      * @param state Non-null optimizer state object to serialize.
      * @param param_count Number of parameters in the corresponding group.
@@ -39,6 +42,7 @@ struct optimizer_ops {
 
     /**
      * Allocate and read one optimizer state object for a parameter group.
+     * 
      * @param opt Optimizer owning the state format.
      * @param state Output pointer receiving the allocated state.
      * @param param_count Number of parameters in the corresponding group.
@@ -63,6 +67,7 @@ struct optimizer {
 
 /**
  * Look up registered optimizer ops by optimizer type name.
+ * 
  * @param name Registered name such as "momentum".
  * @return Matching ops table, or NULL if not found.
  */
@@ -74,24 +79,12 @@ static inline const char *optimizer_name(const optimizer *opt) {
     return opt->ops->name(opt);
 }
 
-/**
- * Serialize the optimizer config through its ops callback.
- * @param opt Optimizer whose config is serialized.
- * @param w Writer receiving the config bytes.
- * @return 0 on success, -1 on invalid optimizer or serialization failure.
- */
 static inline int optimizer_serialize_config(const optimizer *opt, ser_writer *w) {
     if (opt == NULL || opt->ops == NULL || opt->ops->serialize_config == NULL)
         return -1;
     return opt->ops->serialize_config(opt, w);
 }
 
-/**
- * Create an optimizer by deserializing config through the selected ops.
- * @param ops Optimizer ops table providing the config factory.
- * @param r Reader positioned at the optimizer config.
- * @return New optimizer on success, NULL on invalid ops or parse failure.
- */
 static inline optimizer *optimizer_deserialize_config(const optimizer_ops *ops,
                                                        ser_reader *r) {
     if (ops == NULL || ops->deserialize_config == NULL)
@@ -99,14 +92,6 @@ static inline optimizer *optimizer_deserialize_config(const optimizer_ops *ops,
     return ops->deserialize_config(r);
 }
 
-/**
- * Serialize one optimizer state object through its ops callback.
- * @param opt Optimizer owning the state format.
- * @param state Non-null state object to serialize.
- * @param param_count Number of parameters in the corresponding group.
- * @param w Writer receiving the state bytes.
- * @return 0 on success, -1 on invalid arguments or serialization failure.
- */
 static inline int optimizer_serialize_state(const optimizer *opt, const void *state,
                                             size_t param_count, ser_writer *w) {
     if (opt == NULL || opt->ops == NULL || opt->ops->serialize_state == NULL)
@@ -114,14 +99,6 @@ static inline int optimizer_serialize_state(const optimizer *opt, const void *st
     return opt->ops->serialize_state(opt, state, param_count, w);
 }
 
-/**
- * Deserialize one optimizer state object through its ops callback.
- * @param opt Optimizer owning the state format.
- * @param state Output receiving the allocated state object.
- * @param param_count Number of parameters in the corresponding group.
- * @param r Reader positioned at the state bytes.
- * @return 0 on success, -1 on invalid arguments or parse failure.
- */
 static inline int optimizer_deserialize_state(const optimizer *opt, void **state,
                                               size_t param_count, ser_reader *r) {
     if (opt == NULL || opt->ops == NULL || opt->ops->deserialize_state == NULL)

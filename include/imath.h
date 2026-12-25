@@ -35,6 +35,7 @@ void  mean_absolute_error_grad(const float *output, const float *label,
 
 /**
  * Return the serialized name of a loss function pair.
+ * 
  * @param loss Forward loss function pointer.
  * @param loss_grad Corresponding gradient function pointer.
  * @return Static name string on match, or NULL if the pair is unknown.
@@ -43,6 +44,7 @@ const char *loss_name(loss_fn loss, loss_grad_fn loss_grad);
 
 /**
  * Resolve a loss name to its forward and gradient function pair.
+ * 
  * @param name Serialized loss name.
  * @param loss Output for the forward loss function pointer.
  * @param loss_grad Output for the gradient function pointer.

@@ -94,6 +94,17 @@ component *component_create(const component_ops *ops, void *impl,
     return c;
 }
 
+/**
+ * Free optimizer state objects owned by a component's state slots and clear
+ * the slots. The opt_states array itself is not freed here.
+ *
+ * @param c Component whose state slots are released; may be NULL.
+ * @param opt Optimizer whose free_state callback releases each state object;
+ *            must match the optimizer that created the states.
+ * @return Nothing.
+ *
+ * @note Called internally by component_free() before releasing the component.
+ */
 static void component_release_opt_states(component *c, optimizer *opt) {
     if (c == NULL || c->opt_states == NULL) return;
     for (size_t i = 0; i < c->opt_state_count; i++) {
