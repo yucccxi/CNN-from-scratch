@@ -13,6 +13,7 @@ build:
 			./src/components/pool.c      \
 			./src/optimizers/optimizer.c \
 			./src/optimizers/momentum.c \
+			./src/optimizers/sgd.c \
 			./src/model.c \
 			\
 		-lm -o ./out/main

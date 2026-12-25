@@ -3,6 +3,7 @@
 #include "optimizers/optimizer.h"
 
 extern const optimizer_ops momentum_ops;
+extern const optimizer_ops sgd_ops;
 
 typedef struct optimizer_registry_entry {
     const char *name;
@@ -11,6 +12,7 @@ typedef struct optimizer_registry_entry {
 
 static const optimizer_registry_entry optimizer_registry[] = {
     { "momentum", &momentum_ops },
+    { "sgd", &sgd_ops },
 };
 
 const optimizer_ops *optimizer_ops_lookup(const char *name) {

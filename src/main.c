@@ -1,5 +1,8 @@
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 
 #include "imath.h"
@@ -10,6 +13,7 @@
 #include "components/conv.h"
 #include "components/pool.h"
 
+#include "tools/log.h"
 #include "tools/mnist.h"
 
 #include "optimizers/momentum.h"
@@ -81,6 +85,29 @@ double now_seconds(void) {
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
 
+int save_checkpoint(void) {
+    if (mkdir("model", 0755) != 0 && errno != EEXIST) {
+        LOG_ERROR("failed to create model directory: %s", strerror(errno));
+        return -1;
+    }
+
+    char path[128];
+    int written = snprintf(path, sizeof(path), "model/CNN-mnist-%lld.bin",
+                           (long long)time(NULL));
+    if (written < 0 || (size_t)written >= sizeof(path)) {
+        LOG_ERROR("checkpoint path is too long");
+        return -1;
+    }
+
+    if (model_save(m, path) != 0) {
+        LOG_ERROR("failed to save model to '%s'", path);
+        return -1;
+    }
+    LOG_INFO("saved model to '%s'", path);
+    
+    return 0;
+}
+
 void train(size_t epochs) {
     float input[784];
     float label[10];
@@ -128,6 +155,8 @@ void train(size_t epochs) {
 
         printf("\nepoch %zu done, avg_loss=%.4f\n",
                epoch, (float)(loss_sum / n));
+
+        save_checkpoint();
     }
 }
 
