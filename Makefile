@@ -3,13 +3,15 @@ build:
 			\
 			./src/imath.c     \
 			./src/activate.c  \
+			./src/tools/serialize.c \
 			./src/tools/mnist.c     \
 			./src/tools/log.c       \
 			./src/main.c      \
-			./src/comps/component.c \
-			./src/comps/mlp.c   	  \
-			./src/comps/conv.c \
-			./src/comps/pool.c      \
+			./src/components/component.c \
+			./src/components/mlp.c   	  \
+			./src/components/conv.c \
+			./src/components/pool.c      \
+			./src/optimizers/optimizer.c \
 			./src/optimizers/momentum.c \
 			./src/model.c \
 			\

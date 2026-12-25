@@ -1,6 +1,34 @@
+#include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
-#include "comps/component.h"
+#include "components/component.h"
+
+extern const component_ops conv_component_ops;
+extern const component_ops pool_component_ops;
+extern const component_ops mlp_component_ops;
+
+typedef struct component_registry_entry {
+    const char *name;
+    const component_ops *ops;
+} component_registry_entry;
+
+static const component_registry_entry component_registry[] = {
+    { "conv", &conv_component_ops },
+    { "pool", &pool_component_ops },
+    { "mlp",  &mlp_component_ops  },
+};
+
+const component_ops *component_ops_lookup(const char *name) {
+    if (name == NULL) return NULL;
+    size_t count = sizeof(component_registry) / sizeof(component_registry[0]);
+    for (size_t i = 0; i < count; i++) {
+        if (strcmp(component_registry[i].name, name) == 0) {
+            return component_registry[i].ops;
+        }
+    }
+    return NULL;
+}
 
 component_shape component_shape_create(size_t rank, const size_t *dims) {
     component_shape shape = {0, NULL, 0};
@@ -66,8 +94,21 @@ component *component_create(const component_ops *ops, void *impl,
     return c;
 }
 
-void component_free(component *c) {
+static void component_release_opt_states(component *c, optimizer *opt) {
+    if (c == NULL || c->opt_states == NULL) return;
+    for (size_t i = 0; i < c->opt_state_count; i++) {
+        if (c->opt_states[i] != NULL) {
+            if (opt != NULL) {
+                optimizer_free_state(opt, c->opt_states[i]);
+            }
+            c->opt_states[i] = NULL;
+        }
+    }
+}
+
+void component_free(component *c, optimizer *opt) {
     if (c == NULL) return;
+    component_release_opt_states(c, opt);
     if (c->ops != NULL && c->ops->free_impl != NULL) {
         c->ops->free_impl(c);
     }

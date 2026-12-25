@@ -5,7 +5,7 @@
 
 #include "imath.h"
 #include "activate.h"
-#include "comps/component.h"
+#include "components/component.h"
 
 typedef struct mlp mlp;
 

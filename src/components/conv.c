@@ -1,9 +1,11 @@
 #include <stdlib.h>
 #include <stdint.h>
 
-#include "comps/conv.h"
+#include "components/conv.h"
 
 #include "imath.h"
+
+extern const component_ops conv_component_ops;
 
 static size_t kernel_to_index(conv *base, size_t i, size_t j, size_t k, size_t l) {
     size_t p = base->channel_count * base->kernel_size * base->kernel_size;
@@ -213,12 +215,230 @@ static component_param conv_component_get_param(component *c, size_t index) {
     return param;
 }
 
+static const char *conv_component_name(const component *c) {
+    (void)c;
+    return "conv";
+}
+
+static int conv_write_shape(ser_writer *w, const component_shape *shape) {
+    if (shape->rank > UINT32_MAX) return -1;
+    if (ser_write_u32(w, (uint32_t)shape->rank) != 0) return -1;
+    for (size_t i = 0; i < shape->rank; i++) {
+        if (shape->dims[i] > UINT32_MAX) return -1;
+        if (ser_write_u32(w, (uint32_t)shape->dims[i]) != 0) return -1;
+    }
+    return 0;
+}
+
+static int conv_read_shape_check(ser_reader *r, const component_shape *expected) {
+    uint32_t rank;
+    if (ser_read_u32(r, &rank) != 0) return -1;
+    if ((size_t)rank != expected->rank) return -1;
+    for (size_t i = 0; i < expected->rank; i++) {
+        uint32_t dim;
+        if (ser_read_u32(r, &dim) != 0) return -1;
+        if (expected->dims[i] != (size_t)dim) return -1;
+    }
+    return 0;
+}
+
+static int conv_write_param_group(ser_writer *w, const float *values,
+                                  size_t count, const void *state,
+                                  const optimizer *opt) {
+    if (count > UINT32_MAX) return -1;
+    if (ser_write_u32(w, (uint32_t)count) != 0) return -1;
+    if (ser_write_f32_array(w, values, count) != 0) return -1;
+
+    if (state == NULL) {
+        return ser_write_u8(w, 0);
+    }
+
+    ser_writer state_w;
+    ser_writer_init(&state_w);
+    if (optimizer_serialize_state(opt, state, count, &state_w) != 0) {
+        ser_writer_free(&state_w);
+        return -1;
+    }
+    if (state_w.size > UINT32_MAX) {
+        ser_writer_free(&state_w);
+        return -1;
+    }
+
+    int failed = 0;
+    if (ser_write_u8(w, 1) != 0) failed = 1;
+    if (!failed && ser_write_u32(w, (uint32_t)state_w.size) != 0) failed = 1;
+    if (!failed && ser_write_bytes(w, state_w.data, state_w.size) != 0) failed = 1;
+    ser_writer_free(&state_w);
+    return failed ? -1 : 0;
+}
+
+static int conv_read_param_group(ser_reader *r, optimizer *opt, float *values,
+                                 size_t expected_count, void **state_slot) {
+    uint32_t count_u32;
+    if (ser_read_u32(r, &count_u32) != 0) return -1;
+    if ((size_t)count_u32 != expected_count) return -1;
+    if (ser_read_f32_array(r, values, expected_count) != 0) return -1;
+
+    unsigned char has_state;
+    if (ser_read_u8(r, &has_state) != 0) return -1;
+    if (has_state != 0 && has_state != 1) return -1;
+    if (has_state == 0) return 0;
+
+    uint32_t state_size;
+    if (ser_read_u32(r, &state_size) != 0) return -1;
+
+    ser_reader state_r;
+    if (ser_reader_slice(r, state_size, &state_r) != 0) return -1;
+
+    void *state = NULL;
+    if (optimizer_deserialize_state(opt, &state, expected_count, &state_r) != 0) {
+        if (state != NULL) optimizer_free_state(opt, state);
+        return -1;
+    }
+
+    if (state == NULL || ser_reader_remaining(&state_r) != 0) {
+        if (state != NULL) optimizer_free_state(opt, state);
+        return -1;
+    }
+
+    *state_slot = state;
+    
+    return 0;
+}
+
+static int conv_component_serialize(const component *c, const optimizer *opt,
+                                    ser_writer *w) {
+    const conv *base = (const conv *)c->impl;
+    const char *act_name = activate_name(base->activate, base->activate_grad);
+    if (act_name == NULL) return -1;
+    const char *type_name = component_name(c);
+    if (type_name == NULL) return -1;
+    if (ser_write_string(w, type_name) != 0) return -1;
+
+    if (base->channel_count > UINT32_MAX ||
+        base->channel_height > UINT32_MAX ||
+        base->channel_width > UINT32_MAX ||
+        base->kernel_count > UINT32_MAX ||
+        base->kernel_size > UINT32_MAX) {
+        return -1;
+    }
+
+    if (ser_write_u32(w, (uint32_t)base->channel_count) != 0)  return -1;
+    if (ser_write_u32(w, (uint32_t)base->channel_height) != 0) return -1;
+    if (ser_write_u32(w, (uint32_t)base->channel_width) != 0)  return -1;
+    if (ser_write_u32(w, (uint32_t)base->kernel_count) != 0)   return -1;
+    if (ser_write_u32(w, (uint32_t)base->kernel_size) != 0)    return -1;
+    if (ser_write_string(w, act_name) != 0) return -1;
+
+    if (conv_write_shape(w, &c->input_shape) != 0)        return -1;
+    if (conv_write_shape(w, &c->output_shape) != 0)       return -1;
+    if (c->opt_states == NULL || c->opt_state_count != 2) return -1;
+    if (ser_write_u32(w, 2) != 0) return -1;
+
+    size_t kernel_elements = base->kernel_count * base->channel_count
+                           * base->kernel_size * base->kernel_size;
+    if (conv_write_param_group(w, base->kernel, kernel_elements,
+                               c->opt_states[0], opt) != 0) {
+        return -1;
+    }
+    if (conv_write_param_group(w, base->bias, base->kernel_count,
+                               c->opt_states[1], opt) != 0) {
+        return -1;
+    }
+
+    return 0;
+}
+
+static int conv_dims_valid(size_t C, size_t H, size_t W, size_t O, size_t K) {
+    if (C == 0 || H == 0 || W == 0 || O == 0 || K == 0) return 0;
+    size_t t;
+    if (__builtin_mul_overflow(C, H, &t) || __builtin_mul_overflow(t, W, &t))
+        return 0;
+    if (__builtin_mul_overflow(O, H, &t) || __builtin_mul_overflow(t, W, &t))
+        return 0;
+    if (__builtin_mul_overflow(O, C, &t) ||
+        __builtin_mul_overflow(t, K, &t) ||
+        __builtin_mul_overflow(t, K, &t)) {
+        return 0;
+    }
+    return 1;
+}
+
+static component *conv_component_deserialize(optimizer *opt, ser_reader *r) {
+    uint32_t c_in, h_in, w_in, k_count, k_size;
+    char act_name[64];
+
+    if (ser_read_u32(r, &c_in) != 0 ||
+        ser_read_u32(r, &h_in) != 0 ||
+        ser_read_u32(r, &w_in) != 0 ||
+        ser_read_u32(r, &k_count) != 0 ||
+        ser_read_u32(r, &k_size) != 0) {
+        return NULL;
+    }
+    if (ser_read_string(r, act_name, sizeof(act_name)) != 0) return NULL;
+
+    activate_fn act;
+    activate_grad_fn act_grad;
+    if (activate_lookup(act_name, &act, &act_grad) != 0) return NULL;
+
+    size_t C = (size_t)c_in;
+    size_t H = (size_t)h_in;
+    size_t W = (size_t)w_in;
+    size_t O = (size_t)k_count;
+    size_t K = (size_t)k_size;
+    if (!conv_dims_valid(C, H, W, O, K)) return NULL;
+
+    conv *base = conv_create(C, H, W, O, K, act, act_grad);
+    if (base == NULL) return NULL;
+
+    size_t in_dims[3] = { C, H, W };
+    size_t out_dims[3] = { O, H, W };
+    component_shape in_shape = component_shape_create(3, in_dims);
+    component_shape out_shape = component_shape_create(3, out_dims);
+    component *c = component_create(&conv_component_ops, base, &in_shape, &out_shape);
+    component_shape_free(&in_shape);
+    component_shape_free(&out_shape);
+    if (c == NULL) {
+        conv_free(base);
+        return NULL;
+    }
+
+    if (conv_read_shape_check(r, &c->input_shape) != 0 ||
+        conv_read_shape_check(r, &c->output_shape) != 0) {
+        component_free(c, opt);
+        return NULL;
+    }
+
+    uint32_t group_count;
+    if (ser_read_u32(r, &group_count) != 0 || group_count != 2) {
+        component_free(c, opt);
+        return NULL;
+    }
+    c->opt_states = calloc(2, sizeof(void *));
+    if (c->opt_states == NULL) {
+        component_free(c, opt);
+        return NULL;
+    }
+    c->opt_state_count = 2;
+
+    size_t kernel_elements = base->kernel_count * base->channel_count
+                           * base->kernel_size * base->kernel_size;
+    if (conv_read_param_group(r, opt, base->kernel, kernel_elements,
+                              &c->opt_states[0]) != 0 ||
+        conv_read_param_group(r, opt, base->bias, base->kernel_count,
+                              &c->opt_states[1]) != 0) {
+        component_free(c, opt);
+        return NULL;
+    }
+    return c;
+}
+
 static void conv_component_free_impl(component *c) {
     conv_free(c->impl);
 }
 
-static const component_ops conv_component_ops = {
-    .name = "conv",
+const component_ops conv_component_ops = {
+    .name = conv_component_name,
     .set_input = conv_component_set_input,
     .forward = conv_component_forward,
     .get_output = conv_component_get_output,
@@ -227,6 +447,8 @@ static const component_ops conv_component_ops = {
     .get_input_grad = conv_component_get_input_grad,
     .param_group_count = conv_component_param_group_count,
     .get_param = conv_component_get_param,
+    .serialize = conv_component_serialize,
+    .deserialize = conv_component_deserialize,
     .free_impl = conv_component_free_impl,
 };
 

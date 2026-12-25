@@ -1,5 +1,6 @@
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "imath.h"
 
@@ -105,4 +106,42 @@ void mean_absolute_error_grad(const float *output, const float *label,
             delta[i] = 0.0f;
         }
     }
+}
+
+typedef struct loss_entry {
+    const char *name;
+    loss_fn loss;
+    loss_grad_fn loss_grad;
+} loss_entry;
+
+static const loss_entry loss_table[] = {
+    { "cross_entropy",         cross_entropy_loss,         cross_entropy_grad         },
+    { "binary_cross_entropy",  binary_cross_entropy_loss,  binary_cross_entropy_grad  },
+    { "mean_squared_error",    mean_squared_error_loss,    mean_squared_error_grad    },
+    { "mean_absolute_error",   mean_absolute_error_loss,   mean_absolute_error_grad   },
+};
+
+const char *loss_name(loss_fn loss, loss_grad_fn loss_grad) {
+    size_t count = sizeof(loss_table) / sizeof(loss_table[0]);
+    for (size_t i = 0; i < count; i++) {
+        if (loss_table[i].loss == loss &&
+            loss_table[i].loss_grad == loss_grad) {
+            return loss_table[i].name;
+        }
+    }
+    return NULL;
+}
+
+int loss_lookup(const char *name, loss_fn *loss, loss_grad_fn *loss_grad) {
+    if (name == NULL || loss == NULL || loss_grad == NULL)
+        return -1;
+    size_t count = sizeof(loss_table) / sizeof(loss_table[0]);
+    for (size_t i = 0; i < count; i++) {
+        if (strcmp(loss_table[i].name, name) == 0) {
+            *loss = loss_table[i].loss;
+            *loss_grad = loss_table[i].loss_grad;
+            return 0;
+        }
+    }
+    return -1;
 }

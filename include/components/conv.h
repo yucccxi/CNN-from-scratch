@@ -4,7 +4,7 @@
 #include <stddef.h>
 
 #include "activate.h"
-#include "comps/component.h"
+#include "components/component.h"
 
 typedef struct conv conv;
 

@@ -6,9 +6,9 @@
 #include "activate.h"
 #include "model.h"
 
-#include "comps/mlp.h"
-#include "comps/conv.h"
-#include "comps/pool.h"
+#include "components/mlp.h"
+#include "components/conv.h"
+#include "components/pool.h"
 
 #include "tools/mnist.h"
 

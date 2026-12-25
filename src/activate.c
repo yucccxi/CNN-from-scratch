@@ -1,4 +1,5 @@
 #include <math.h>
+#include <string.h>
 
 #include "activate.h"
 #include "imath.h"
@@ -102,4 +103,43 @@ void softmax_grad(const float *value, const float *activated,
     for (size_t i = 0; i < n; i++) {
         output_grad[i] = activated[i] * (output_grad[i] - dot);
     }
+}
+
+typedef struct activate_entry {
+    const char *name;
+    activate_fn activate;
+    activate_grad_fn activate_grad;
+} activate_entry;
+
+static const activate_entry activate_table[] = {
+    { "identity", identity_activate, identity_grad },
+    { "relu",     relu_activate,     relu_grad     },
+    { "sigmoid",  sigmoid_activate,  sigmoid_grad  },
+    { "softmax",  softmax_activate,  softmax_grad  },
+};
+
+const char *activate_name(activate_fn activate, activate_grad_fn activate_grad) {
+    size_t count = sizeof(activate_table) / sizeof(activate_table[0]);
+    for (size_t i = 0; i < count; i++) {
+        if (activate_table[i].activate == activate &&
+            activate_table[i].activate_grad == activate_grad) {
+            return activate_table[i].name;
+        }
+    }
+    return NULL;
+}
+
+int activate_lookup(const char *name, activate_fn *activate,
+                    activate_grad_fn *activate_grad) {
+    if (name == NULL || activate == NULL || activate_grad == NULL)
+        return -1;
+    size_t count = sizeof(activate_table) / sizeof(activate_table[0]);
+    for (size_t i = 0; i < count; i++) {
+        if (strcmp(activate_table[i].name, name) == 0) {
+            *activate = activate_table[i].activate;
+            *activate_grad = activate_table[i].activate_grad;
+            return 0;
+        }
+    }
+    return -1;
 }

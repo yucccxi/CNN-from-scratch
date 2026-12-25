@@ -3,7 +3,7 @@
 
 #include <stddef.h>
 
-#include "comps/component.h"
+#include "components/component.h"
 
 typedef struct pool pool;
 

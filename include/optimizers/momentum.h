@@ -7,6 +7,7 @@ typedef struct momentum_config momentum_config;
 typedef struct momentum_state momentum_state;
 
 struct momentum_config {
+    float learning_rate;
     float momentum;
 };
 
